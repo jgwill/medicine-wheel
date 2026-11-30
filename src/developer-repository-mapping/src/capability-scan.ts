@@ -214,12 +214,13 @@ export function shipsFile(files: readonly string[] | undefined, relative: string
   return shipped;
 }
 
-const NOT_A_PACKAGE_FOLDER = /(^|\/)(node_modules|archives?|archived-[^/]*|dist|\.next|fixtures?|__fixtures__|__tests__)\//;
+const NOT_A_PACKAGE_FOLDER = /(^|\/)(node_modules|archives?|archived-[^/]*|dist|\.next|tests?|__tests__|fixtures?|__fixtures__|examples?|templates?)\//;
 
 /**
  * The package.json files a commit holds that a scan did not read, nearest the
  * root first: candidates for a declaration, outside dependencies, archives,
- * build output and test fixtures.
+ * build output, tests, fixtures, examples and templates. A package that is
+ * published from one of those folders is still read when its folder is declared.
  */
 export function unreadPackageManifests(files: readonly string[], read: readonly string[]): string[] {
   const seen = new Set(read);

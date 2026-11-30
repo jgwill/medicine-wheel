@@ -1124,8 +1124,10 @@ describe('format version 5: package folders, shipped skills, a CLI\'s commands, 
 
   it('#185: a package.json nobody declared is said with the command that reads it, and the header\'s folders are read with the root', async () => {
     const dir = folders();
-    const bare = await scanRepository(dir, opts);
+    const bare = await scanRepository(dir, { ...opts, includeWorkingPluginEnrollments: true });
     expect(keys(bare.fileRows)).toEqual(['cli/tool', 'package/@acme/tool', 'skill/draft', 'skill/greet', 'skill/miaco']);
+    // It is said to whoever prepares the file, not to every reader of the repository.
+    expect((await scanRepository(dir, opts)).issues).toEqual([]);
     // The fixture and the private package are not candidates; the two published ones are named with their folders.
     expect(bare.issues).toEqual([{ severity: 'warning', file: CAPABILITY_FILE, message: expect.stringMatching(/^2 package\.json files name packages this scan did not read \(mia-co in miaco, miatel in miatel\).*--package-folders miaco,miatel$/) }]);
 
@@ -1156,7 +1158,7 @@ describe('format version 5: package folders, shipped skills, a CLI\'s commands, 
     expect(workspaceGlobs(JSON.stringify({ workspaces: ['src/*'] }), undefined, ['./tools/', 'src/*'])).toEqual(['.', 'src/*', 'tools']);
     expect(workspaceGlobs()).toEqual(['.']);
     expect(packageManifests(['.', 'src/*', 'tools'], ['package.json', 'src/a/package.json', 'src/a/b/package.json', 'tools/package.json'])).toEqual(['package.json', 'src/a/package.json', 'tools/package.json']);
-    expect(unreadPackageManifests(['package.json', 'a/package.json', 'node_modules/x/package.json', 'deep/er/package.json', 'tests/fixtures/f/package.json'], ['package.json'])).toEqual(['a/package.json', 'deep/er/package.json']);
+    expect(unreadPackageManifests(['package.json', 'a/package.json', 'node_modules/x/package.json', 'deep/er/package.json', 'tests/mcp/package.json', 'x/fixtures/f/package.json', 'examples/e/package.json', 'templates/t/package.json'], ['package.json'])).toEqual(['a/package.json', 'deep/er/package.json']);
   });
 
   it('#187: a SKILL.md a package\'s files ship names that package, and is read at its stage until someone states its own', async () => {

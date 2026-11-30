@@ -226,12 +226,13 @@ export async function scanRepository(clone: string, options: ScanOptions): Promi
   }
 
   // A package.json nobody declared names a package this scan did not read: said, with the declaration that reads it.
+  // Said to whoever prepares the file (capabilities scan), not to every reader of the repository.
   const readManifests = [
     ...manifests,
     ...committed.map((row) => appManifestOf(row)).filter((m): m is string => m !== undefined),
     ...pluginRows.filter((row) => row.kind === 'plugin').map((row) => pluginManifestOf(row.grounding)).filter((m): m is string => m !== undefined),
   ];
-  const unread = unreadPackageManifests(files, readManifests);
+  const unread = options.includeWorkingPluginEnrollments ? unreadPackageManifests(files, readManifests) : [];
   const published: { folder: string; name: string }[] = [];
   for (const manifest of unread.slice(0, UNREAD_MANIFESTS_OPENED)) {
     const pkg = parsePackageJson((await show(manifest)) ?? '');
