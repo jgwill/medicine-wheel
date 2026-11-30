@@ -26,8 +26,8 @@ import { checkStatement, type CapabilityFacet } from "@medicine-wheel/capabiliti
  * hooks and MCP servers are scoped by plugin name. Skills keep their existing
  * capability addresses.
  *
- * A `command` is also a command of a CLI, named `<cli>/<command>` and carried
- * by that CLI the way a plugin carries its components (format version 5,
+ * A `command` is also a command of a CLI, named `<cli>/<command>`. It names
+ * its CLI in `cli` and the CLI lists it in `commands` (format version 5,
  * jgwill/medicine-wheel#188). A person or an agent enrolls it by naming the
  * file that defines it; the scan confirms the file and the CLI at each commit.
  */
@@ -68,6 +68,8 @@ export interface Artefact {
   plugin?: string;
   /** for a command of a CLI: the capability address of that CLI */
   cli?: string;
+  /** for a CLI: the capability addresses of the commands this commit carries */
+  commands?: string[];
 }
 
 /** The fields of a package.json the scan reads. Never throws: an unreadable manifest has no name. */
@@ -388,6 +390,7 @@ export function capabilityRows(artefacts: readonly Artefact[], ctx: CapabilityRo
       ...(a.components?.length ? { components: a.components } : {}),
       ...(a.plugin ? { plugin: a.plugin } : {}),
       ...(a.cli ? { cli: a.cli } : {}),
+      ...(a.commands?.length ? { commands: a.commands } : {}),
       statedBy: ctx.observedBy,
       statedAt: ctx.observedAt,
       grounding: [grounding],

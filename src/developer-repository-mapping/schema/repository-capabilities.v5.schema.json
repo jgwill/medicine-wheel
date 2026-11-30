@@ -43,7 +43,7 @@
             4,
             5
           ],
-          "description": "5 when the header declares package folders, a CLI row lists its commands, or a row holds cli or consumers. Otherwise 4 when a row is a plugin or plugin component (other than a plain skill), or holds systems, components, declaredComponents or plugin. Otherwise 3 when a row is an app or holds hosting or episodes, 2 when a row holds achieves, stage, specifications or issues, and 1 otherwise."
+          "description": "5 when the header declares package folders, or a row holds cli, commands or consumers. Otherwise 4 when a row is a plugin or plugin component (other than a plain skill), or holds systems, components, declaredComponents or plugin. Otherwise 3 when a row is an app or holds hosting or episodes, 2 when a row holds achieves, stage, specifications or issues, and 1 otherwise."
         },
         "repository": {
           "type": "string",
@@ -462,7 +462,7 @@
           "items": {
             "$ref": "#/$defs/componentRef"
           },
-          "description": "Version 4. For a plugin: scanned and explicitly declared component capability addresses. Version 5: for a CLI, the addresses of its commands."
+          "description": "Version 4. Scanned and explicitly declared component capability addresses."
         },
         "declaredComponents": {
           "type": "array",
@@ -480,6 +480,15 @@
         "cli": {
           "$ref": "#/$defs/cliRef",
           "description": "Version 5. For a command of a CLI: the capability address of that CLI."
+        },
+        "commands": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/commandRef"
+          },
+          "description": "Version 5. For a CLI: the capability addresses of the commands the scanned commit carries. Written by the scan from the commands someone enrolled."
         },
         "consumers": {
           "type": "array",
@@ -622,46 +631,17 @@
         },
         {
           "if": {
-            "required": [
-              "components"
-            ]
-          },
-          "then": {
-            "properties": {
-              "kind": {
-                "enum": [
-                  "plugin",
-                  "cli"
+            "anyOf": [
+              {
+                "required": [
+                  "components"
+                ]
+              },
+              {
+                "required": [
+                  "declaredComponents"
                 ]
               }
-            }
-          }
-        },
-        {
-          "if": {
-            "required": [
-              "components"
-            ],
-            "properties": {
-              "kind": {
-                "const": "cli"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "components": {
-                "items": {
-                  "pattern": "^miadi-capability://[^/]+/[^/]+/command/"
-                }
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "required": [
-              "declaredComponents"
             ]
           },
           "then": {
@@ -710,6 +690,20 @@
               ]
             }
           }
+        },
+        {
+          "if": {
+            "required": [
+              "commands"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "cli"
+              }
+            }
+          }
         }
       ]
     },
@@ -744,6 +738,11 @@
         }
       ],
       "description": "A capability address (miadi-capability://<owner>/<repo>/<kind>/<name>) or an https:// URL."
+    },
+    "commandRef": {
+      "type": "string",
+      "maxLength": 419,
+      "pattern": "^miadi-capability://[A-Za-z0-9][A-Za-z0-9._-]{0,99}/(?![^/]*\\.git/)[A-Za-z0-9][A-Za-z0-9._-]{0,99}/command/(?:(?!\\.{1,2}(?:/|$))[A-Za-z0-9_@.~+-]{1,214}/)+(?!\\.{1,2}(?:/|$))[A-Za-z0-9_@.~+-]{1,214}$(?![\\s\\S])"
     }
   }
 }

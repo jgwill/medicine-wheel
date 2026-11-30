@@ -1215,7 +1215,7 @@ describe('format version 5: package folders, shipped skills, a CLI\'s commands, 
 
     const scan = await scanRepository(dir, { ...later, includeWorkingPluginEnrollments: true });
     expect(scan.issues).toEqual([]);
-    expect(scan.fileRows.find((r) => r.kind === 'cli' && r.name === 'miaco')?.components).toEqual(['miadi-capability://acme/tool/command/miaco/steer']);
+    expect(scan.fileRows.find((r) => r.kind === 'cli' && r.name === 'miaco')?.commands).toEqual(['miadi-capability://acme/tool/command/miaco/steer']);
     const written = await writeCapabilityFile(dir, scan, { write: true });
     expect(written.text).toContain('"version":5');
     expect(rowOf(dir, 'miaco/steer')).toMatchObject({ statement: 'Steers a decomposition. --within limits it to one part.', statedBy: 'claude-fable-5-2', cli: 'miadi-capability://acme/tool/cli/miaco' });
@@ -1223,7 +1223,12 @@ describe('format version 5: package folders, shipped skills, a CLI\'s commands, 
     const read = await readRepositoryCapabilities(dir, later);
     expect(read.issues).toEqual([]);
     expect(read.capabilities.find((c) => c.nodeId === 'capability:command-miaco-steer')).toMatchObject({ cli: 'miadi-capability://acme/tool/cli/miaco', grounding: [expect.stringMatching(/^acme\/tool@[0-9a-f]{12}:miaco\/src\/commands\/steer\.ts$/)] });
-    expect(read.capabilities.find((c) => c.nodeId === 'capability:cli-miaco')?.components).toEqual(['miadi-capability://acme/tool/command/miaco/steer']);
+    expect(read.capabilities.find((c) => c.nodeId === 'capability:cli-miaco')?.commands).toEqual(['miadi-capability://acme/tool/command/miaco/steer']);
+    // A command stands where its CLI stands, which is where its package stands, until someone states the command's own stage.
+    expect(read.capabilities.find((c) => c.nodeId === 'capability:command-miaco-steer')).not.toHaveProperty('stage');
+    await stateCapability(dir, { kind: 'package', name: 'mia-co', by: 'Ava', stage: 'released', stageGrounding: ['npm:mia-co@1.0.0'], now: later.now });
+    commit(dir);
+    expect((await readRepositoryCapabilities(dir, later)).capabilities.find((c) => c.nodeId === 'capability:command-miaco-steer')?.stage).toMatchObject({ stage: 'released', statedBy: 'Ava', grounding: ['npm:mia-co@1.0.0', 'miadi-capability://acme/tool/package/mia-co'] });
     // A rescan of the same files changes nothing.
     expect((await writeCapabilityFile(dir, await scanRepository(dir, { ...later, includeWorkingPluginEnrollments: true }), { write: false })).differs).toBe(false);
 
@@ -1233,7 +1238,7 @@ describe('format version 5: package folders, shipped skills, a CLI\'s commands, 
     const after = await readRepositoryCapabilities(dir, later);
     expect(after.capabilities.map((c) => c.nodeId)).not.toContain('capability:command-miaco-steer');
     expect(after.issues.map((i) => i.message).join('\n')).toMatch(/command\/miaco\/steer: the file that defines it .* is not in this commit/);
-    expect(after.capabilities.find((c) => c.nodeId === 'capability:cli-miaco')).not.toHaveProperty('components');
+    expect(after.capabilities.find((c) => c.nodeId === 'capability:cli-miaco')).not.toHaveProperty('commands');
   });
 
   it('#188: a capability being built is added and read at prototype or implementation, grounded in where the work is', async () => {
@@ -1252,7 +1257,7 @@ describe('format version 5: package folders, shipped skills, a CLI\'s commands, 
     expect(read.capabilities.find((c) => c.nodeId === 'capability:command-miaco-route')?.stage?.stage).toBe('implementation');
     expect(read.capabilities.find((c) => c.nodeId === 'capability:skill-next')?.stage).toMatchObject({ stage: 'prototype', grounding: ['acme/tool@feat/next-skill'] });
     // The commit carries no such command, so the CLI does not list it; a rescan keeps the row.
-    expect(read.capabilities.find((c) => c.nodeId === 'capability:cli-miaco')).not.toHaveProperty('components');
+    expect(read.capabilities.find((c) => c.nodeId === 'capability:cli-miaco')).not.toHaveProperty('commands');
     const rescan = await writeCapabilityFile(dir, await scanRepository(dir, { ...later, includeWorkingPluginEnrollments: true }), { write: true });
     expect(rescan.keptByPerson).toEqual(['skill/next', 'command/miaco/route']);
     expect(builtElsewhere({ stage: { stage: 'implementation', statedBy: 'Ava', statedAt: later.now.toISOString(), grounding: ['a file'] } })).toBe(false);
@@ -1296,7 +1301,7 @@ describe('format version 5: package folders, shipped skills, a CLI\'s commands, 
     const version = (rows: CapabilityFileRow[], packages?: string[]) => parseCapabilityFile(renderCapabilityFile('acme/tool', rows, { packages })).header?.version;
     expect(version([base, cli])).toBe(1);
     expect(version([base], ['cli'])).toBe(5);
-    expect(version([{ ...cli, components: [command] }])).toBe(5);
+    expect(version([{ ...cli, commands: [command] }])).toBe(5);
     expect(version([{ ...base, consumers: [consumer] }])).toBe(5);
     expect(version([{ ...base, kind: 'command', name: 'tool/run', address: command, cli: cli.address }])).toBe(5);
     const older = HEADER('acme/tool', { version: 4 });
@@ -1304,6 +1309,9 @@ describe('format version 5: package folders, shipped skills, a CLI\'s commands, 
     expect(parseCapabilityFile(HEADER('acme/tool', { version: 4, packages: ['cli'] }) + '\n', { mode: 'write' }).issues).toMatchObject([{ severity: 'error', line: 1 }]);
     // A reader of an older header still reads the row, and says what it found.
     expect(parseCapabilityFile(older + '\n' + JSON.stringify({ ...base, consumers: [consumer] })).rows).toHaveLength(1);
+    // Every version 5 key is new, so a reader of version 4, which skips keys it does not know, still reads a CLI that lists its commands.
+    expect(CAPABILITY_FILE_V5_KEYS.filter((key) => CAPABILITY_FILE_V4_KEYS.includes(key))).toEqual([]);
+    expect(parseCapabilityFile(HEADER('acme/tool', { version: 5 }) + '\n' + JSON.stringify({ ...cli, components: [command] })).issues).toMatchObject([{ severity: 'error', line: 2 }]);
   });
 
   it('matches the published v5 schema for individual lines', () => {
@@ -1336,10 +1344,14 @@ describe('format version 5: package folders, shipped skills, a CLI\'s commands, 
       expect({ value, valid: validate(value) }).toEqual({ value, valid: read.issues.every((issue) => issue.severity !== 'error') });
     }
     const cases = [
+      { ...cli, commands: [command] },
+      { ...cli, commands: [command, command] },
+      { ...cli, commands: [] },
+      { ...cli, commands: [capabilityAddress(repository, 'skill', 'greet')] },
+      { ...cli, commands: [capabilityAddress(repository, 'command', 'run')] },
       { ...cli, components: [command] },
-      { ...cli, components: [capabilityAddress(repository, 'skill', 'greet')] },
       { ...cli, declaredComponents: [command] },
-      { ...base, components: [command] },
+      { ...base, commands: [command] },
       { ...run, cli: cliAddress },
       { ...run, cli: capabilityAddress(repository, 'plugin', 'tool') },
       { ...run, cli: cliAddress, plugin: capabilityAddress(repository, 'plugin', 'tool') },

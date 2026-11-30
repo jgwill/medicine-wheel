@@ -222,7 +222,7 @@ export async function scanRepository(clone: string, options: ScanOptions): Promi
     }
     const address = capabilityAddress(repository, 'command', row.name);
     artefacts.push({ kind: 'command', name: row.name, path: file, cli: capabilityAddress(repository, 'cli', owner) });
-    cli.components = [...new Set([...(cli.components ?? []), address])].sort();
+    cli.commands = [...new Set([...(cli.commands ?? []), address])].sort();
   }
 
   // A package.json nobody declared names a package this scan did not read: said, with the declaration that reads it.
@@ -313,6 +313,9 @@ function withRepositoryAddress(row: CapabilityFileRow, from: string, to: string)
     ...(row.components ? { components: row.components.map(rewrite) } : {}),
     ...(row.declaredComponents ? { declaredComponents: row.declaredComponents.map(rewrite) } : {}),
     ...(row.plugin ? { plugin: rewrite(row.plugin) } : {}),
+    ...(row.cli ? { cli: rewrite(row.cli) } : {}),
+    ...(row.commands ? { commands: row.commands.map(rewrite) } : {}),
+    ...(row.consumers ? { consumers: row.consumers.map((c) => ({ ...c, consumer: rewrite(c.consumer) })) } : {}),
   };
 }
 

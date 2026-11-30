@@ -538,6 +538,7 @@ async function capabilitiesShow(positional: string[], flags: Record<string, stri
     for (const system of c.systems ?? []) console.log(printable(`           drawn in ${system}`));
     for (const component of c.components ?? []) console.log(printable(`           contains ${component}`));
     if (c.plugin) console.log(printable(`           carried by ${c.plugin}`));
+    for (const command of c.commands ?? []) console.log(printable(`           carries ${command}`));
     if (c.cli) console.log(printable(`           a command of ${c.cli}`));
     for (const x of c.consumers ?? []) console.log(printable(`           read by ${x.consumer}${x.reads ? `: ${x.reads}` : ''} (${x.statedBy})`));
     if (c.issues?.length) console.log(printable(`           tracked by ${c.issues.join(', ')}`));

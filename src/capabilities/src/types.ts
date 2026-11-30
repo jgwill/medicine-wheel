@@ -171,12 +171,14 @@ export interface CapabilityFacet extends Attribution {
   episodes?: string[];
   /** Revision-addressable Stateloom systems that draw this capability. */
   systems?: string[];
-  /** For a plugin, the capability addresses of the components it carries. For a CLI, those of its commands. */
+  /** For a plugin, the capability addresses of the components it carries. */
   components?: string[];
   /** For a plugin component, the capability address of its plugin. */
   plugin?: string;
   /** For a command of a CLI, the capability address of that CLI. */
   cli?: string;
+  /** For a CLI, the capability addresses of the commands it carries. */
+  commands?: string[];
   /** What reads it, in this repository or another, and who said so. */
   consumers?: CapabilityConsumer[];
 }

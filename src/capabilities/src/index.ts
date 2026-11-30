@@ -60,6 +60,8 @@ export {
   ComponentRefsSchema,
   PluginRefSchema,
   CliRefSchema,
+  CommandRefSchema,
+  CommandRefsSchema,
   CAPABILITY_ADDRESS,
   ConsumerRefSchema,
   CapabilityConsumerSchema,

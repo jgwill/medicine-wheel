@@ -85,7 +85,8 @@ mw-repomap capabilities scan <clone> --write    # the command line's row now lis
 ```
 
 Every scan confirms that file and that command line in the commit it reads. A command
-whose file is gone is reported and no longer read.
+whose file is gone is reported and no longer read. A command is read at its command
+line's stage until someone states its own.
 
 **An app or a plugin** is never guessed:
 `mw-repomap capabilities state app/<name> --path <folder> --by <who>`, or

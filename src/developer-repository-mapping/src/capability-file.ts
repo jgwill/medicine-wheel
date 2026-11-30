@@ -20,6 +20,7 @@ import {
   CAPABILITY_STAGES,
   CapabilityStageSchema,
   CliRefSchema,
+  CommandRefsSchema,
   ComponentRefSchema,
   ComponentRefsSchema,
   ConsumerRefSchema,
@@ -156,12 +157,16 @@ export const CAPABILITY_FILE_V4_KEYS: readonly string[] = ['systems', 'component
 export const CAPABILITY_FILE_V4_KINDS: readonly CapabilityKind[] = ['plugin', 'agent', 'command', 'hook', 'mcp-server'];
 const PLUGIN_COMPONENT_KINDS: readonly CapabilityKind[] = ['skill', 'agent', 'command', 'hook', 'mcp-server'];
 
-/** The keys version 5 added to a row. A file holding one of them, a CLI that lists its commands, or a header that declares package folders, is written as version 5. */
-export const CAPABILITY_FILE_V5_KEYS: readonly string[] = ['cli', 'consumers'];
+/**
+ * The keys version 5 added to a row. A file holding one of them, or a header
+ * that declares package folders, is written as version 5. Each is a new key,
+ * so a reader of version 4 skips it with a warning and still reads the row.
+ */
+export const CAPABILITY_FILE_V5_KEYS: readonly string[] = ['cli', 'commands', 'consumers'];
 
-/** A row that only version 5 can hold: one of its keys, or a CLI listing its commands. */
-function needsVersion5(row: { kind: string } & Record<string, unknown>): boolean {
-  return CAPABILITY_FILE_V5_KEYS.some((key) => row[key] !== undefined) || (row.kind === 'cli' && row.components !== undefined);
+/** A row that only version 5 can hold. */
+function needsVersion5(row: Record<string, unknown>): boolean {
+  return CAPABILITY_FILE_V5_KEYS.some((key) => row[key] !== undefined);
 }
 
 /** What a person or an agent said about a row that the scan never says, and that keeps the row through every rescan. */
@@ -285,6 +290,8 @@ const CapabilityFileRowObject = z
     plugin: PluginRefSchema.optional(),
     /** Version 5. For a command of a CLI: that CLI's address. */
     cli: CliRefSchema.optional(),
+    /** Version 5. For a CLI: the commands this commit carries, as the scan confirmed them. */
+    commands: CommandRefsSchema.optional(),
     /**
      * Version 5. What reads this capability, in this repository or another, where no
      * package.json says so: said by a person or an agent, never by the scan.
@@ -321,14 +328,13 @@ export const CAPABILITY_FILE_ROW_KEYS: readonly string[] = Object.keys(Capabilit
 export const CapabilityFileRowSchema = CapabilityFileRowObject.superRefine((row, ctx) => {
   refineAttribution(row, ctx);
   refineStatementPresence(row.status, row.statement, 'statement', ctx);
-  if (row.components && row.kind !== 'plugin' && row.kind !== 'cli') {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['components'], message: 'only a plugin lists its components, and a CLI its commands' });
+  for (const field of ['components', 'declaredComponents'] as const) {
+    if (row[field] && row.kind !== 'plugin') {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field], message: 'only a plugin lists its components' });
+    }
   }
-  if (row.components && row.kind === 'cli' && row.components.some((ref) => !/^miadi-capability:\/\/[^/]+\/[^/]+\/command\//.test(ref))) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['components'], message: 'a CLI lists commands' });
-  }
-  if (row.declaredComponents && row.kind !== 'plugin') {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['declaredComponents'], message: 'only a plugin lists its components' });
+  if (row.commands && row.kind !== 'cli') {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['commands'], message: 'only a CLI lists its commands' });
   }
   if (row.plugin && !PLUGIN_COMPONENT_KINDS.includes(row.kind)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['plugin'], message: 'only a plugin component names its plugin' });
@@ -434,7 +440,7 @@ export function parseCapabilityFile(text: string, options: ParseCapabilityFileOp
       issues.push({ severity: newer, file: CAPABILITY_FILE, line, message: 'the commands of a CLI and the consumers of a capability require format version 5' });
     }
     if (header) {
-      const links = [...(row.components ?? []), ...(row.declaredComponents ?? []), ...(row.plugin ? [row.plugin] : []), ...(row.cli ? [row.cli] : [])];
+      const links = [...(row.components ?? []), ...(row.declaredComponents ?? []), ...(row.plugin ? [row.plugin] : []), ...(row.cli ? [row.cli] : []), ...(row.commands ?? [])];
       const foreign = links.find((ref) => !capabilityRefInRepository(ref, header.repository));
       if (foreign) {
         issues.push({ severity: 'error', file: CAPABILITY_FILE, line, message: `plugin, CLI and component addresses must name ${header.repository}: ${foreign}` });
@@ -494,6 +500,7 @@ export function renderCapabilityFile(repository: string, rows: readonly Capabili
       ...(r.declaredComponents?.length ? { declaredComponents: r.declaredComponents } : {}),
       ...(r.plugin ? { plugin: r.plugin } : {}),
       ...(r.cli ? { cli: r.cli } : {}),
+      ...(r.commands?.length ? { commands: r.commands } : {}),
       ...(r.consumers?.length ? { consumers: r.consumers.map(consumerInOrder) } : {}),
       statedBy: r.statedBy,
       statedAt: r.statedAt,
@@ -547,6 +554,7 @@ export function capabilityFileRows(artefacts: readonly Artefact[], ctx: { reposi
       ...(a.components?.length ? { components: [...new Set(a.components)] } : {}),
       ...(a.plugin ? { plugin: a.plugin } : {}),
       ...(a.cli ? { cli: a.cli } : {}),
+      ...(a.commands?.length ? { commands: [...new Set(a.commands)] } : {}),
       statedBy: SCAN_AUTHOR,
       statedAt: ctx.statedAt,
       grounding: [a.path],
@@ -622,6 +630,9 @@ export function mergeCapabilityFile(existing: readonly CapabilityFileRow[], scan
     else delete next.plugin;
     if (scan.cli) next.cli = scan.cli;
     else delete next.cli;
+    // The commands a CLI carries are what the scan confirmed in this commit.
+    if (scan.commands?.length) next.commands = scan.commands;
+    else delete next.commands;
     if (row.consumers?.length) next = { ...next, consumers: row.consumers };
     if (JSON.stringify(rowForCompare(next)) !== JSON.stringify(rowForCompare(row))) changed.push(key);
     rows.push(next);
@@ -652,10 +663,13 @@ function rowForCompare(row: CapabilityFileRow) {
  */
 export function capabilityFileFacets(rows: readonly CapabilityFileRow[], ctx: { repository: string; commit: string }): CapabilityFacet[] {
   const where = `${ctx.repository.replace(/^repository:/, '')}@${ctx.commit.slice(0, 12)}`;
-  // A CLI or a skill that a package ships stands where its package stands, until someone says otherwise of it.
+  // A CLI or a skill that a package ships stands where its package stands, and a command where its CLI stands, until someone says otherwise of it.
   const packages = new Map(rows.filter((r) => r.kind === 'package').map((r) => [r.name, r]));
   const stageOf = (r: CapabilityFileRow): CapabilityFileRow['stage'] => {
     if (r.stage) return r.stage;
+    // A command of a CLI stands where that CLI stands.
+    const carrier = r.cli !== undefined ? rows.find((c) => c.kind === 'cli' && c.address === r.cli) : undefined;
+    if (carrier) return stageOf(carrier);
     const shippedBy = r.package !== undefined && r.kind !== 'package' ? packages.get(r.package) : undefined;
     if (!shippedBy?.stage) return undefined;
     const address = capabilityAddress(ctx.repository, 'package', shippedBy.name);
@@ -683,6 +697,7 @@ export function capabilityFileFacets(rows: readonly CapabilityFileRow[], ctx: { 
     ...(r.components?.length ? { components: [...r.components] } : {}),
     ...(r.plugin ? { plugin: r.plugin } : {}),
     ...(r.cli ? { cli: r.cli } : {}),
+    ...(r.commands?.length ? { commands: [...r.commands] } : {}),
     ...(r.consumers?.length ? { consumers: r.consumers.map(consumerInOrder) } : {}),
   }));
 }

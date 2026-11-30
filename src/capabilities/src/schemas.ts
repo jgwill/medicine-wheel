@@ -133,6 +133,15 @@ export const CliRefSchema = z.string().max(419).regex(
   'a CLI is a miadi-capability://<owner>/<repo>/cli/<name> address',
 );
 
+/** A command a CLI carries: `miadi-capability://<owner>/<repo>/command/<cli>/<command>`. */
+export const CommandRefSchema = z.string().max(419).regex(
+  new RegExp(`^miadi-capability://${REPOSITORY}/command/(?:${CAPABILITY_SEGMENT}/)+${CAPABILITY_SEGMENT}$(?![\\s\\S])`),
+  'a command of a CLI is a miadi-capability://<owner>/<repo>/command/<cli>/<command> address',
+);
+
+export const CommandRefsSchema = z.array(CommandRefSchema).min(1)
+  .refine((refs) => new Set(refs).size === refs.length, 'commands must be distinct');
+
 /** Any capability's address: `miadi-capability://<owner>/<repo>/<kind>/<name>`, the name of one or more segments. */
 export const CAPABILITY_ADDRESS = new RegExp(
   `^miadi-capability://${REPOSITORY}/[a-z][a-z0-9-]{0,39}/(?:${CAPABILITY_SEGMENT}/)*${CAPABILITY_SEGMENT}$(?![\\s\\S])`,
@@ -219,6 +228,7 @@ export const CapabilityFacetSchema = z
     components: ComponentRefsSchema.optional(),
     plugin: PluginRefSchema.optional(),
     cli: CliRefSchema.optional(),
+    commands: CommandRefsSchema.optional(),
     consumers: CapabilityConsumersSchema.optional(),
     ...attributionShape,
   })
