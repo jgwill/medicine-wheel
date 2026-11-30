@@ -11,6 +11,7 @@ Each owner keeps a folder in the repository named after them:
   repositories.jsonl   lifecycle, purpose and horizon in ≤ 55 words, fields, prototypes, git reading
   features.jsonl       features observed in a repository (a prototype's three core ones)
   capabilities.jsonl   platform capabilities (usually in the meta hub)
+  provided.jsonl       what each repository provides, copied from its own capability file by `capabilities index`
   relations.jsonl      forked-from, grew-into, consumes, provides, realizes, field-aligns-with
   owners.jsonl         meta hub only: the hubs it reads
 ```
@@ -26,6 +27,20 @@ npm install @medicine-wheel/developer-repository-mapping      # for the library
 ```
 
 Node 19 or later. Depends on `@medicine-wheel/ontology-core`, `@medicine-wheel/capabilities` and `zod`.
+
+## The skills it ships
+
+The method is in the package, as two skills an agent or a person follows. They describe the version installed beside them.
+
+```bash
+mw-repomap --version
+mw-repomap skill list
+mw-repomap skill show capability-mapping            # write and keep a repository's own capability file
+mw-repomap skill show capability-hub                # keep an owner's hub, and index what its repositories provide
+mw-repomap skill install --all --dir ~/.claude/skills   # or any folder an agent loads skills from; default .mw/skills/
+```
+
+A skill is a document: nothing runs it. `skill install` leaves a folder that holds a different `SKILL.md` as it is, and `--replace` writes this version over it.
 
 ## mw-repomap
 
@@ -60,6 +75,14 @@ mw-repomap capabilities scan --check                  # exit 1 when the file is 
 mw-repomap capabilities map --root ~/repos --out map.jsonl   # go through clones and answer one map
 ```
 
+A repository whose packages sit in folders that no workspace joins, or whose workspace leaves some out, declares them in the file's own header. The root package is always read. A scan that sees a `package.json` it did not read says so, with this command:
+
+```bash
+mw-repomap capabilities scan --write --package-folders cli,server,tools/*   # dir, or dir/* for each folder under it; "." removes the list
+```
+
+A `SKILL.md` inside a package's folder that the package's `files` list ships names that package, and is read at the package's stage until someone states its own.
+
 A skill or a decision defined in code rather than in a file of its own is read by a reader written for that repository and that file (`CODE_READERS`): the medicine wheel's `cli/skills.ts`, and Miadi's `packages/connector/src/claude-models.ts`, the decision of which model a mission runs on (`miadi-capability://jgwill/Miadi/decision/miadi.claude_model_routing`). A decision is one row per decision, named and stated by its file.
 
 A rescan keeps what a person wrote and leaves the file alone when nothing changed. Versions come from each `package.json` at the commit read, so a release does not touch the file. A reader skips what a newer format adds and reads the rest; it never reads a row the commit does not provide. A fork keeps the file's repository until `--repository` adopts it. If the repository ignores `*.jsonl`, add `!.miadi/capabilities.jsonl` after that rule.
@@ -72,6 +95,17 @@ mw-repomap capabilities state app/acme-review --path apps/review --stage prototy
   --deployed-by "v0, on Vercel" --hosted-at https://acme-review.example.org --authored-in v0 \
   --change "A v0 prompt in apps/prompts/." --hosting-grounding apps/AGENTS.md --episode miadi-chronicle://340 --by Ava   # an application, where it runs and how a change reaches it
 ```
+
+The commands of a command line, capabilities still being built, and who reads a capability (format version 5):
+
+```bash
+mw-repomap capabilities state command/tool/deploy "Deploys the build to a named target. --dry-run prints the plan." --path src/commands/deploy.ts --by Ava   # a command, by the file that defines it
+mw-repomap capabilities state command/tool/route "Asks which team carries each step." --stage implementation --stage-grounding acme/tool#97 --by Ava       # being built in a pull request
+mw-repomap capabilities state cli/tool --consumer miadi-capability://acme/site/package/@acme/reader,https://site.example.org/runs \
+  --reads "Reads the folders a run writes." --by Ava                                                                                                        # who reads it, where no package.json says so
+```
+
+A command is a capability of its own, kind `command`, named `<cli>/<command>` and carried by its CLI the way a plugin carries its components. It is enrolled by naming its file, and every scan confirms that file and that CLI in the commit it reads. A row the commit does not provide is read at `specified` or `retired`, or at `prototype` or `implementation` when its stage is grounded in an issue or a pull request (`owner/repo#n`) or a branch (`owner/repo@<branch>`). `capabilities map --json` answers the consumers a file names as `consumedBy`, beside the dependency edges.
 
 An application (`app`) is never guessed: a person names its folder with `--path`, and the scan reads the `package.json` there at every commit while its name is the app's. `hosting` says where a capability runs, who deploys it, where its code is written when not in this repository (`authoredIn`: the copy here is replaced at the next import) and how a change reaches it; `episodes` names the chronicle episodes that hold it. `capabilities show` prints both.
 
@@ -87,7 +121,17 @@ git add .miadi/capabilities.jsonl
 
 `--system` accepts a comma-separated list of RISE system addresses on any capability. A revision may be appended with `@<commit>`. Use `--component` to associate additional capability addresses from the same repository with a plugin. `capabilities show` reads the committed inventory and prints the specification, system and component links.
 
-The JSON Schema of a line ships at `schema/repository-capabilities.v4.schema.json`. Version 4 adds plugins, components and systems. Version 3 adds apps, hosting and episodes. Version 2 adds achieves, stage, specifications and issues. Files are written at the lowest version their rows need, and the previous schemas stay published. The format and its rules are in `rispecs/developer-suite/repository-mapping/capabilities.spec.md` of jgwill/medicine-wheel.
+The JSON Schema of a line ships at `schema/repository-capabilities.v5.schema.json`. Version 5 adds the commands of a CLI, consumers and the header's package folders. Version 4 adds plugins, components and systems. Version 3 adds apps, hosting and episodes. Version 2 adds achieves, stage, specifications and issues. Files are written at the lowest version their rows need, and the previous schemas stay published. The format and its rules are in `rispecs/developer-suite/repository-mapping/capabilities.spec.md` of jgwill/medicine-wheel.
+
+### A hub's index of what its repositories provide
+
+```bash
+mw-repomap capabilities index <hub> <clone>... --write    # or --root <folder of clones>, or --list <file>
+mw-repomap capabilities index <hub> <clone>... --check    # exit 1 when the index is behind
+mw-repomap show <owner>/<name> <hub>                      # what it is, and what it provides
+```
+
+`index` copies into the hub's `provided.jsonl` what each repository says it provides. It writes rows only for repositories the hub lists, and only from a repository's own committed capability file, so a public hub never receives anything of a repository it does not name. Rows of repositories not read this time stay. `validate` refuses a row of a repository the hub does not list.
 
 ### Follow designs and inspect package evidence
 

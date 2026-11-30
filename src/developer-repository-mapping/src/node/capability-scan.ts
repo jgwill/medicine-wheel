@@ -24,10 +24,13 @@ import {
   holdsUnsafeCharacter,
   kindOf,
   mergeCapabilityRows,
+  packageFolder,
   packageManifests,
   parsePackageJson,
   parseSkillFrontMatter,
+  shipsFile,
   skillFiles,
+  unreadPackageManifests,
   workspaceGlobs,
   type Artefact,
   type CapabilityKind,
@@ -38,7 +41,11 @@ import {
   CapabilityInputError,
   appManifestIn,
   appManifestOf,
+  builtElsewhere,
   CapabilityNameSchema,
+  commandCliName,
+  commandFileIn,
+  PackageFolderSchema,
   REPOSITORY_NAME,
   capabilityFileFacets,
   capabilityFileRows,
@@ -50,7 +57,7 @@ import {
   type CapabilityFileMerge,
   type CapabilityFileRow,
 } from '../capability-file';
-import { pluginManifestCandidates, readPluginManifest, scanPlugins } from './plugin-capabilities';
+import { pluginManifestCandidates, pluginManifestOf, readPluginManifest, scanPlugins } from './plugin-capabilities';
 
 const run = promisify(execFile);
 
@@ -76,8 +83,10 @@ export interface ScanOptions {
   ref?: string;
   /** `owner/name` or `repository:owner/name`; default from the `origin` remote */
   repository?: string;
-  /** For preparing the working file: use its plugin enrollments with committed evidence. */
+  /** For preparing the working file: use its plugin and command enrollments and its declared package folders, with committed evidence. */
   includeWorkingPluginEnrollments?: boolean;
+  /** The package folders to read beside the workspace's, instead of the ones the capability file's header declares. */
+  packageFolders?: readonly string[];
   observedBy: string;
   now?: Date;
 }
@@ -91,6 +100,8 @@ export interface ScanResult {
   packages: PackageReading[];
   /** the rows this commit's files make, as the repository's own file would hold them */
   fileRows: CapabilityFileRow[];
+  /** the package folders read beside the workspace's: the header's, or the ones given */
+  packageFolders: string[];
   /** what could not be read: a package.json that is not JSON, a name no id can be made from */
   issues: MappingIssue[];
 }
@@ -115,12 +126,26 @@ export async function scanRepository(clone: string, options: ScanOptions): Promi
   // -z: a path with a character git would quote (é, a space, a tab) is read as it is.
   const files = ((await git(clone, ['ls-tree', '-r', '-z', '--name-only', commit])) ?? '').split('\0').filter(Boolean);
   const show = (file: string) => git(clone, ['show', `${commit}:${file}`]);
-  const globs = workspaceGlobs(await show('package.json'), files.includes('pnpm-workspace.yaml') ? await show('pnpm-workspace.yaml') : undefined);
+  // The repository's own file: the committed one, and for a scan that prepares the working file, the working one.
+  const committedFile = files.includes(CAPABILITY_FILE) ? parseCapabilityFile((await show(CAPABILITY_FILE)) ?? '') : undefined;
+  const workingFile = options.includeWorkingPluginEnrollments ? readWorkingFile(path.join(await workingRoot(clone), CAPABILITY_FILE)) : undefined;
+  const enrolled = workingFile ?? committedFile;
+  const packageFolders = [...new Set(options.packageFolders ?? enrolled?.header?.packages ?? [])];
+  const badFolder = packageFolders.find((folder) => !PackageFolderSchema.safeParse(folder).success);
+  if (badFolder !== undefined) throw new CapabilityInputError(`${JSON.stringify(badFolder)} is not a package folder: write dir, or dir/* for each folder under it (nothing was written)`);
+  const globs = workspaceGlobs(await show('package.json'), files.includes('pnpm-workspace.yaml') ? await show('pnpm-workspace.yaml') : undefined, packageFolders);
 
   const artefacts: Artefact[] = [];
   const packages: PackageReading[] = [];
   const issues: MappingIssue[] = [];
-  for (const manifest of packageManifests(globs, files)) {
+  const manifests = packageManifests(globs, files);
+  // A declared folder that holds no package.json is said: a misspelled folder would otherwise read as nothing.
+  for (const folder of packageFolders) {
+    if (!packageManifests([folder], files).length) issues.push({ severity: 'warning', file: CAPABILITY_FILE, message: `the declared package folder ${folder} holds no package.json in this commit` });
+  }
+  /** Each published package read: its folder, and what its `files` list ships. */
+  const shipping: { folder: string; name: string; files?: string[] }[] = [];
+  for (const manifest of manifests) {
     const text = (await show(manifest)) ?? '';
     try {
       JSON.parse(text);
@@ -143,16 +168,20 @@ export async function scanRepository(clone: string, options: ScanOptions): Promi
       ...(pkg.private ? { private: true } : {}),
     });
     if (pkg.private) continue;
+    shipping.push({ folder: packageFolder(manifest), name: pkg.name, ...(pkg.files ? { files: pkg.files } : {}) });
     artefacts.push({ kind: 'package', name: pkg.name, ...(pkg.description ? { description: pkg.description } : {}), path: manifest });
     for (const bin of pkg.bins) {
       artefacts.push({ kind: 'cli', name: bin, description: `The ${bin} command, shipped by ${pkg.name}.`, path: manifest, package: pkg.name });
     }
   }
+  // A SKILL.md inside a package's folder that the package's `files` ship is that package's skill: innermost package first.
+  const innermostFirst = [...shipping].sort((a, b) => b.folder.length - a.folder.length);
   for (const file of skillFiles(files)) {
     const front = parseSkillFrontMatter((await show(file)) ?? '');
     const name = front.name ?? file.split('/').slice(-2, -1)[0];
     if (!name) continue;
-    artefacts.push({ kind: 'skill', name, ...(front.description ? { description: front.description } : {}), path: file });
+    const shippedBy = innermostFirst.find((p) => (p.folder === '' ? shipsFile(p.files, file) : file.startsWith(`${p.folder}/`) && shipsFile(p.files, file.slice(p.folder.length + 1))));
+    artefacts.push({ kind: 'skill', name, ...(front.description ? { description: front.description } : {}), path: file, ...(shippedBy ? { package: shippedBy.name } : {}) });
   }
   // Capabilities defined in code, each by the reader written for its repository's file.
   for (const reader of CODE_READERS) {
@@ -160,7 +189,7 @@ export async function scanRepository(clone: string, options: ScanOptions): Promi
     artefacts.push(...reader.read((await show(reader.path)) ?? ''));
   }
   // Applications, from the folders the repository's own file names: never guessed.
-  const committed = files.includes(CAPABILITY_FILE) ? parseCapabilityFile((await show(CAPABILITY_FILE)) ?? '').rows : [];
+  const committed = committedFile?.rows ?? [];
   for (const row of committed) {
     const manifest = appManifestOf(row);
     if (!manifest || !files.includes(manifest)) continue;
@@ -171,10 +200,53 @@ export async function scanRepository(clone: string, options: ScanOptions): Promi
     }
     artefacts.push({ kind: 'app', name: row.name, ...(pkg.description ? { description: pkg.description } : {}), path: manifest });
   }
-  const pluginRows = options.includeWorkingPluginEnrollments
-    ? readWorkingFile(path.join(await workingRoot(clone), CAPABILITY_FILE))?.rows ?? []
-    : committed;
+  const pluginRows = options.includeWorkingPluginEnrollments ? workingFile?.rows ?? [] : committed;
   await scanPlugins(repository, pluginRows, new Set(files), show, artefacts, issues);
+
+  // The commands of a CLI, from the rows that enroll them: each names the file that defines it, and its CLI is one this commit ships.
+  for (const row of pluginRows) {
+    const owner = row.kind === 'command' && row.cli ? commandCliName(row.name) : undefined;
+    if (!owner) continue;
+    const file = row.grounding.map((g) => commandFileIn(g)).find((g): g is string => g !== undefined && files.includes(g));
+    const cli = artefacts.find((a) => a.kind === 'cli' && a.name === owner);
+    if (!file || !cli) {
+      // A command still being built, or one written down before its code, is the file's to say; any other is reported.
+      if (!stagedWithoutCode(row) && !builtElsewhere(row)) {
+        issues.push({ severity: 'warning', file: CAPABILITY_FILE, message: !cli ? `command/${row.name}: this commit ships no ${owner} command line, so it is not read` : `command/${row.name}: the file that defines it (${row.grounding.join(', ')}) is not in this commit, so it is not read` });
+      }
+      continue;
+    }
+    if (artefacts.some((a) => a.kind === 'command' && a.name === row.name)) {
+      issues.push({ severity: 'warning', file, message: `command/${row.name} is already a plugin's command: the CLI's is not read` });
+      continue;
+    }
+    const address = capabilityAddress(repository, 'command', row.name);
+    artefacts.push({ kind: 'command', name: row.name, path: file, cli: capabilityAddress(repository, 'cli', owner) });
+    cli.components = [...new Set([...(cli.components ?? []), address])].sort();
+  }
+
+  // A package.json nobody declared names a package this scan did not read: said, with the declaration that reads it.
+  const readManifests = [
+    ...manifests,
+    ...committed.map((row) => appManifestOf(row)).filter((m): m is string => m !== undefined),
+    ...pluginRows.filter((row) => row.kind === 'plugin').map((row) => pluginManifestOf(row.grounding)).filter((m): m is string => m !== undefined),
+  ];
+  const unread = unreadPackageManifests(files, readManifests);
+  const published: { folder: string; name: string }[] = [];
+  for (const manifest of unread.slice(0, UNREAD_MANIFESTS_OPENED)) {
+    const pkg = parsePackageJson((await show(manifest)) ?? '');
+    if (pkg.name && !pkg.private) published.push({ folder: packageFolder(manifest), name: pkg.name });
+  }
+  if (published.length) {
+    const shown = published.slice(0, 5).map((p) => `${p.name} in ${p.folder}`).join(', ');
+    const more = published.length > 5 ? `, and ${published.length - 5} more` : '';
+    const unopened = unread.length > UNREAD_MANIFESTS_OPENED ? ` (${unread.length - UNREAD_MANIFESTS_OPENED} more package.json files were not opened)` : '';
+    issues.push({
+      severity: 'warning',
+      file: CAPABILITY_FILE,
+      message: `${published.length} package.json file${published.length === 1 ? ' names a package' : 's name packages'} this scan did not read (${shown}${more})${unopened}: no workspace declares ${published.length === 1 ? 'its folder' : 'their folders'}. To read ${published.length === 1 ? 'it' : 'them'}: capabilities scan --write --package-folders ${[...packageFolders, ...published.map((p) => p.folder)].join(',')}`,
+    });
+  }
 
   // A name no id can be made from, or a name, a path or a shipping package carrying control characters, is reported and not read.
   const readable = artefacts.filter((a) => {
@@ -198,9 +270,13 @@ export async function scanRepository(clone: string, options: ScanOptions): Promi
     capabilities: capabilityRows(readable, { repository, commit, observedBy: options.observedBy, observedAt }),
     packages,
     fileRows: capabilityFileRows(readable, { repository, statedAt: observedAt }),
+    packageFolders,
     issues,
   };
 }
+
+/** How many undeclared package.json files a scan opens to see whether each names a published package. */
+const UNREAD_MANIFESTS_OPENED = 64;
 
 /** A provided capability serves a platform capability (`capability:<slug>`), said by a person in the repository's file. */
 export interface RealizesEdge {
@@ -260,9 +336,10 @@ export async function readRepositoryCapabilities(clone: string, options: ScanOpt
   }
   // A row the commit does not provide is the file's claim, not the repository's: reported, never read as a capability.
   // Unless its stage says no code is expected: specified (not yet) or retired (no longer). It is read at that stage, under this repository's address.
+  // Or its stage says it is being built somewhere else, and names the issue, the pull request or the branch.
   const grounded = merge.rows.filter((r) => {
     const found = scan.fileRows.some((s) => s.kind === r.kind && s.name === r.name);
-    if (!found && stagedWithoutCode(r)) return true;
+    if (!found && (stagedWithoutCode(r) || builtElsewhere(r))) return true;
     if (!found) issues.push({ severity: 'warning', file: CAPABILITY_FILE, message: `${r.kind}/${r.name} is in the file but this commit provides no such ${r.kind}; it is not read` });
     return found;
   });
@@ -325,7 +402,7 @@ export async function writeCapabilityFile(
   const scanned = scan.fileRows.map((row) => withRepositoryAddress(row, scan.repository, named));
   const existing = current?.rows.map((row) => withRepositoryAddress(row, current.header?.repository ?? named, named)) ?? [];
   const merge = mergeCapabilityFile(existing, scanned);
-  const text = renderCapabilityFile(named, merge.rows);
+  const text = renderCapabilityFile(named, merge.rows, { packages: scan.packageFolders });
   // Never write a file the next reader refuses.
   const unreadable = parseCapabilityFile(text, { mode: 'write' }).issues.find((i) => i.severity === 'error');
   if (unreadable) throw new Error(`the file this scan would write is not readable at line ${unreadable.line}: ${unreadable.message} (nothing was written)`);
@@ -352,12 +429,16 @@ export async function stateCapability(
     stageGrounding?: string[];
     specifications?: string[];
     issues?: string[];
-    /** For an app or plugin: its folder, whose manifest must name it. */
+    /** For an app or plugin: its folder, whose manifest must name it. For a command of a CLI: the file that defines it. */
     path?: string;
     hosting?: { urls?: string[]; deployedBy: string; authoredIn?: string; change?: string; grounding: string[] };
     episodes?: string[];
     systems?: string[];
     components?: string[];
+    /** What reads it: capability addresses or https:// URLs. */
+    consumers?: string[];
+    /** What those consumers read, at most 55 words. */
+    reads?: string;
     now?: Date;
   },
 ): Promise<{ file: string; row: CapabilityFileRow }> {
@@ -375,6 +456,12 @@ export async function stateCapability(
     if (!full || !existsSync(full)) throw new CapabilityInputError(`${input.path} holds no package.json (nothing was written)`);
     const named = parsePackageJson(readFileSync(full, 'utf8')).name;
     if (named !== input.name) throw new CapabilityInputError(`${manifest} names ${JSON.stringify(named ?? '')}, not ${JSON.stringify(input.name)} (nothing was written)`);
+  }
+  if (input.path !== undefined && input.kind === 'command') {
+    // A command is defined by a file the working tree holds: a person names it, and the scan confirms it at each commit.
+    const named = commandFileIn(input.path);
+    const full = named ? path.join(root, named) : undefined;
+    if (!full || !lstatSync(full, { throwIfNoEntry: false })?.isFile()) throw new CapabilityInputError(`${input.path} is not a file in this repository (nothing was written)`);
   }
   let pluginManifest: string | undefined;
   if (input.kind === 'plugin' && input.path !== undefined) {
@@ -409,10 +496,12 @@ export async function stateCapability(
     ...(input.episodes ? { episodes: input.episodes } : {}),
     ...(input.systems ? { systems: input.systems } : {}),
     ...(input.components ? { components: input.components } : {}),
+    ...(input.consumers ? { consumers: input.consumers } : {}),
+    ...(input.reads !== undefined ? { reads: input.reads } : {}),
     repository: current.header.repository,
   });
   if ('error' in answer) throw new CapabilityInputError(answer.error);
-  const text = renderCapabilityFile(current.header.repository, answer.rows);
+  const text = renderCapabilityFile(current.header.repository, answer.rows, { packages: current.header.packages });
   const unreadable = parseCapabilityFile(text, { mode: 'write' }).issues.find((i) => i.severity === 'error');
   if (unreadable) throw new CapabilityInputError(`line ${unreadable.line} would not be readable: ${unreadable.message} (nothing was written)`);
   writeFileSync(file, text, 'utf8');
@@ -496,6 +585,40 @@ export interface CapabilityMap {
   consumes: ConsumesEdge[];
   /** what each repository's file says its capabilities serve */
   realizes: RealizesEdge[];
+  /** what each repository's file says reads its capabilities, where no package.json declares it */
+  consumedBy: ConsumedByEdge[];
+}
+
+/** Something reads a capability, said by a person or an agent in the provider's own file. */
+export interface ConsumedByEdge {
+  /** the capability read, `capability:<kind>-<slug>` */
+  from: string;
+  /** what reads it: a capability address or an https:// URL */
+  to: string;
+  type: 'consumed-by';
+  /** the repository that provides the capability and says so */
+  repository: string;
+  /** what the consumer reads, when it was said */
+  reads?: string;
+  statedBy: string;
+  statedAt: string;
+}
+
+/** The `consumed-by` edges a set of capability rows holds, one per consumer. */
+export function consumedByEdges(capabilities: readonly CapabilityFacet[]): ConsumedByEdge[] {
+  return capabilities.flatMap((c) =>
+    (c.consumers ?? []).flatMap((x) =>
+      c.providedBy.map((repository) => ({
+        from: c.nodeId,
+        to: x.consumer,
+        type: 'consumed-by' as const,
+        repository,
+        ...(x.reads ? { reads: x.reads } : {}),
+        statedBy: x.statedBy,
+        statedAt: x.statedAt,
+      })),
+    ),
+  );
 }
 
 /**
@@ -536,5 +659,5 @@ export async function buildCapabilityMap(clones: readonly string[], options: { o
   const providers = new Map<string, Set<string>>();
   for (const c of capabilities) for (const p of c.providedBy) providers.set(c.nodeId, (providers.get(c.nodeId) ?? new Set()).add(p));
   const shared = [...providers].filter(([, r]) => r.size > 1).map(([nodeId, r]) => ({ nodeId, repositories: [...r].sort() }));
-  return { repositories, collisions, shared, capabilities, packages: unique, consumes: consumesEdges(unique), realizes };
+  return { repositories, collisions, shared, capabilities, packages: unique, consumes: consumesEdges(unique), realizes, consumedBy: consumedByEdges(capabilities) };
 }

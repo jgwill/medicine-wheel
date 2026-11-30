@@ -47,5 +47,12 @@ export async function readMapping(read: MappingReader, label?: string): Promise<
     relations: await rows(MAPPING_FILES.relations, RelationRowSchema),
     owners: await rows(MAPPING_FILES.owners, OwnerRegistrationSchema),
   };
+  // The index of what the hub's repositories provide is optional: a hub that never ran `capabilities index` has none.
+  const providedText = await read(MAPPING_FILES.provided);
+  if (providedText !== undefined) {
+    const parsed = parseJsonl(providedText, CapabilityFacetSchema, where(MAPPING_FILES.provided));
+    issues.push(...parsed.issues);
+    mapping.provided = parsed.rows;
+  }
   return { mapping, issues };
 }

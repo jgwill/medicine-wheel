@@ -94,6 +94,21 @@ export function checkMapping(mapping: RepositoryMapping, options: CheckOptions =
     }
   }
 
+  // What a hub says its repositories provide is copied from each repository's own file, and only for repositories it lists:
+  // a public hub never receives the capabilities of a repository it does not name.
+  const providedSeen = new Set<string>();
+  for (const c of mapping.provided ?? []) {
+    const key = `${c.providedBy.map((p) => p.toLowerCase()).sort().join(',')} ${c.nodeId}`;
+    if (providedSeen.has(key)) error(`${c.nodeId} of ${c.providedBy.join(', ')} appears more than once`, c.nodeId, 'provided.jsonl');
+    providedSeen.add(key);
+    if (c.providedBy.length !== 1) error(`${c.nodeId} names ${c.providedBy.length} providers; a provided capability is one repository's`, c.nodeId, 'provided.jsonl');
+    for (const provider of c.providedBy) {
+      if (!provider.startsWith('repository:') || !heldFolded.has(provider.toLowerCase())) {
+        error(`${c.nodeId} is provided by ${provider}, which this hub does not list; a hub indexes only what its own repositories provide`, c.nodeId, 'provided.jsonl');
+      }
+    }
+  }
+
   const relations = new Set<string>();
   for (const rel of mapping.relations) {
     const key = relationKey(rel);

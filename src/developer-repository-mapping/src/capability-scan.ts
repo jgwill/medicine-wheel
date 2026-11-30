@@ -1,9 +1,10 @@
 /**
  * Capabilities, pure: what a git repository provides, read from its own files.
- * Its packages (package.json), its CLIs (a package's `bin`), its skills
- * (SKILL.md, or a reader written for a file that defines them in code) and the
- * decisions its code makes (a reader written for the file that makes one)
- * become `capability` nodes of @medicine-wheel/capabilities, and the
+ * Its packages (package.json), its CLIs (a package's `bin`), the commands of
+ * a CLI that someone enrolled by naming the file that defines each one, its
+ * skills (SKILL.md, or a reader written for a file that defines them in code)
+ * and the decisions its code makes (a reader written for the file that makes
+ * one) become `capability` nodes of @medicine-wheel/capabilities, and the
  * repository `provides` each one. A row states what the files say, never what a model
  * guesses: a description over 55 words is not cut, the row is
  * `needs-resolution` without a statement. Every row is pending until a person
@@ -24,6 +25,11 @@ import { checkStatement, type CapabilityFacet } from "@medicine-wheel/capabiliti
  * A `plugin` is an installable unit named by a manifest. Its agents, commands,
  * hooks and MCP servers are scoped by plugin name. Skills keep their existing
  * capability addresses.
+ *
+ * A `command` is also a command of a CLI, named `<cli>/<command>` and carried
+ * by that CLI the way a plugin carries its components (format version 5,
+ * jgwill/medicine-wheel#188). A person or an agent enrolls it by naming the
+ * file that defines it; the scan confirms the file and the CLI at each commit.
  */
 export type CapabilityKind = "package" | "cli" | "skill" | "decision" | "app" | "plugin" | "agent" | "command" | "hook" | "mcp-server";
 
@@ -56,10 +62,12 @@ export interface Artefact {
   description?: string;
   /** the file that says so, relative to the repository */
   path: string;
-  /** for a CLI: the package that ships it */
+  /** for a CLI, or a skill inside a package's folder that the package's `files` ship: that package */
   package?: string;
   components?: string[];
   plugin?: string;
+  /** for a command of a CLI: the capability address of that CLI */
+  cli?: string;
 }
 
 /** The fields of a package.json the scan reads. Never throws: an unreadable manifest has no name. */
@@ -72,6 +80,8 @@ export function parsePackageJson(text: string): {
   dependsOn: Record<string, string>;
   /** `"private": true`: never published, so not offered to others */
   private?: boolean;
+  /** the `files` list, when the manifest holds one: what a release ships beside its defaults */
+  files?: string[];
 } {
   try {
     const p = JSON.parse(text) as Record<string, unknown>;
@@ -89,7 +99,8 @@ export function parsePackageJson(text: string): {
         for (const [dep, range] of Object.entries(deps as Record<string, unknown>)) if (typeof range === "string") dependsOn[dep] = range;
       }
     }
-    return { ...(name ? { name } : {}), ...(version ? { version } : {}), ...(description ? { description } : {}), bins, dependsOn, ...(p.private === true ? { private: true } : {}) };
+    const files = Array.isArray(p.files) ? p.files.filter((f): f is string => typeof f === "string" && f.trim() !== "") : undefined;
+    return { ...(name ? { name } : {}), ...(version ? { version } : {}), ...(description ? { description } : {}), bins, dependsOn, ...(p.private === true ? { private: true } : {}), ...(files ? { files } : {}) };
   } catch {
     return { bins: [], dependsOn: {} };
   }
@@ -120,30 +131,100 @@ export function parseSkillFrontMatter(text: string): { name?: string; descriptio
   return { ...(name ? { name } : {}), ...(description ? { description } : {}) };
 }
 
+/** A package folder as a declaration names it: no leading `./`, no trailing slash, `.` for the root. */
+function packageFolderGlob(glob: string): string {
+  const dir = glob.trim().replace(/^\.\//, "").replace(/\/+$/, "");
+  return dir === "" ? "." : dir;
+}
+
 /**
- * The folders a repository declares as its packages: `workspaces` of the root
- * package.json (an array, or `{ packages }`), else the `packages:` list of
- * pnpm-workspace.yaml. `.` is the root. Only `dir` and `dir/*` are expanded.
+ * The folders a repository declares as its packages. `.` is the root, always
+ * read: npm and pnpm both count the root as a package of its own workspace.
+ * Then `workspaces` of the root package.json (an array, or `{ packages }`),
+ * else the `packages:` list of pnpm-workspace.yaml. Then `declared`, the
+ * folders the repository's own capability file names in its header: for a
+ * repository whose packages sit in folders that no package manager joins, or a
+ * workspace that leaves some out (jgwill/medicine-wheel#185). Only `dir` and
+ * `dir/*` are expanded.
  */
-export function workspaceGlobs(rootPackageJson?: string, pnpmWorkspace?: string): string[] {
+export function workspaceGlobs(rootPackageJson?: string, pnpmWorkspace?: string, declared: readonly string[] = []): string[] {
+  let managed: string[] = [];
   try {
     const root = rootPackageJson ? (JSON.parse(rootPackageJson) as { workspaces?: unknown }) : {};
     const w = root.workspaces;
     const list = Array.isArray(w) ? w : w && typeof w === "object" ? (w as { packages?: unknown }).packages : undefined;
-    if (Array.isArray(list) && list.length) return ["." as string, ...list.filter((x): x is string => typeof x === "string")];
+    if (Array.isArray(list)) managed = list.filter((x): x is string => typeof x === "string");
   } catch {
     // an unreadable root manifest declares nothing
   }
-  if (pnpmWorkspace) {
+  if (!managed.length && pnpmWorkspace) {
     const block = /(^|\n)packages:\s*\n((?:[ \t]+-[^\n]*\n?)+)/.exec(pnpmWorkspace);
     if (block) {
-      return block[2]
+      managed = block[2]
         .split("\n")
         .map((l) => l.replace(/^[ \t]+-\s*/, "").replace(/\s+#.*$/, "").replace(/^['"]|['"]$/g, "").trim())
         .filter(Boolean);
     }
   }
-  return ["."];
+  const globs = ["."];
+  for (const glob of [...managed, ...declared]) {
+    const dir = packageFolderGlob(glob);
+    if (!globs.includes(dir)) globs.push(dir);
+  }
+  return globs;
+}
+
+/** The folder of a package.json: `""` for the root's, `a/b` for `a/b/package.json`. */
+export function packageFolder(manifest: string): string {
+  return manifest === "package.json" ? "" : manifest.replace(/\/package\.json$/, "");
+}
+
+function filesEntryPattern(entry: string): RegExp {
+  const parts = entry.split("/");
+  let re = "^";
+  parts.forEach((part, i) => {
+    const last = i === parts.length - 1;
+    if (part === "**") {
+      re += last ? ".*" : "(?:[^/]+/)*";
+      return;
+    }
+    re += part.replace(/[.+^$(){}|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]");
+    if (!last) re += "/";
+  });
+  return new RegExp(`${re}(?:/.*)?$`);
+}
+
+/**
+ * Whether a package's `files` list ships a path inside its folder. A folder
+ * entry ships what it holds; `*`, `**` and `?` are read as npm reads them; a
+ * later `!entry` takes back what an earlier one gave. A manifest with no
+ * `files` list answers false: what it ships then depends on ignore files the
+ * scan does not read, and the scan never guesses.
+ */
+export function shipsFile(files: readonly string[] | undefined, relative: string): boolean {
+  let shipped = false;
+  for (const raw of files ?? []) {
+    const negated = raw.startsWith("!");
+    const entry = (negated ? raw.slice(1) : raw).trim().replace(/^\.\//, "").replace(/^\/+/, "").replace(/\/+$/, "");
+    if (!entry) continue;
+    if (filesEntryPattern(entry).test(relative)) shipped = !negated;
+  }
+  return shipped;
+}
+
+const NOT_A_PACKAGE_FOLDER = /(^|\/)(node_modules|archives?|archived-[^/]*|dist|\.next|fixtures?|__fixtures__|__tests__)\//;
+
+/**
+ * The package.json files a commit holds that a scan did not read, nearest the
+ * root first: candidates for a declaration, outside dependencies, archives,
+ * build output and test fixtures.
+ */
+export function unreadPackageManifests(files: readonly string[], read: readonly string[]): string[] {
+  const seen = new Set(read);
+  const depth = (f: string) => f.split("/").length;
+  return files
+    .filter((f) => /(^|\/)package\.json$/.test(f) && !seen.has(f) && !NOT_A_PACKAGE_FOLDER.test(f))
+    .sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : a > b ? 1 : 0));
 }
 
 /** The package.json paths of a repository's declared packages, among the files it holds. */
@@ -306,6 +387,7 @@ export function capabilityRows(artefacts: readonly Artefact[], ctx: CapabilityRo
       providedBy: [ctx.repository],
       ...(a.components?.length ? { components: a.components } : {}),
       ...(a.plugin ? { plugin: a.plugin } : {}),
+      ...(a.cli ? { cli: a.cli } : {}),
       statedBy: ctx.observedBy,
       statedAt: ctx.observedAt,
       grounding: [grounding],

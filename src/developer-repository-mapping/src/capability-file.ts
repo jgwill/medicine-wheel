@@ -19,13 +19,16 @@ import { z } from 'zod';
 import {
   CAPABILITY_STAGES,
   CapabilityStageSchema,
+  CliRefSchema,
   ComponentRefSchema,
   ComponentRefsSchema,
+  ConsumerRefSchema,
   EPISODE_REF,
   HOSTING_URL,
   ISSUE_REF,
   PluginRefSchema,
   RISE_ADDRESS,
+  STAGES_BUILT_ELSEWHERE,
   STAGES_WITHOUT_CODE,
   StatementSchema,
   StatementStatusSchema,
@@ -33,6 +36,7 @@ import {
   SystemRefsSchema,
   attributionShape,
   checkStatement,
+  isWorkReference,
   refineAttribution,
   refineStatementPresence,
   type CapabilityFacet,
@@ -64,9 +68,11 @@ export const SCAN_AUTHOR = 'mw-repomap scan';
  * 3 adds the `app` kind, where a capability is hosted and the episodes that
  * hold it (jgwill/medicine-wheel#177). Version 4 adds plugins, their
  * components and links from capabilities to Stateloom systems (#181).
+ * Version 5 adds the commands of a CLI, what reads a capability elsewhere
+ * (#188), and the package folders a repository declares in the header (#185).
  * A file is written at the lowest version its rows need.
  */
-export const CAPABILITY_FILE_VERSION = 4;
+export const CAPABILITY_FILE_VERSION = 5;
 
 /**
  * `owner/name` as the reference grammar reads it in an address
@@ -89,12 +95,31 @@ const FileTimestampSchema = z
   .datetime({ offset: true })
   .refine((t) => /T\d{2}:\d{2}:\d{2}/.test(t), 'a time carries its seconds');
 
+/** A path inside the repository: no scheme, not absolute, no `..`. */
+const REPOSITORY_PATH = /^(?![a-z][a-z0-9+.-]*:)(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[^\s]+$/i;
+
+/** A package folder a repository declares: `dir`, or `dir/*` for each folder under it. Never the root, which is always read. */
+export const PackageFolderSchema = printableText(1024, 'a package folder')
+  .refine((t) => REPOSITORY_PATH.test(t), 'a package folder is a path in this repository')
+  .refine((t) => t !== '.' && !t.startsWith('./') && !t.endsWith('/'), 'a package folder is written dir or dir/*, the root is always read');
+
 export const CapabilityFileHeaderSchema = z
   .object({
     schema: z.literal(CAPABILITY_FILE_SCHEMA),
     version: z.number().int().min(1),
     /** `owner/name`, as the repository was known when the file was written. */
     repository: z.string().regex(REPOSITORY_NAME, 'the repository is owner/name, as an address names it'),
+    /**
+     * Version 5. The folders whose package.json the scan reads beside what a
+     * package manager's workspace declares: for packages no workspace joins
+     * (jgwill/medicine-wheel#185). Written by `capabilities scan --package-folders`.
+     */
+    packages: z
+      .array(PackageFolderSchema)
+      .min(1)
+      .max(256)
+      .refine((list) => new Set(list).size === list.length, 'each package folder is named once')
+      .optional(),
   })
   .strict();
 export type CapabilityFileHeader = z.infer<typeof CapabilityFileHeaderSchema>;
@@ -104,9 +129,6 @@ export const CapabilityNameSchema = printableText(214, 'a name').refine((t) => /
 
 /** A platform capability, `capability:<kebab-case-slug>`: what the platform can do for someone. */
 const PLATFORM_CAPABILITY = /^capability:[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
-/** A path inside the repository: no scheme, not absolute, no `..`. */
-const REPOSITORY_PATH = /^(?![a-z][a-z0-9+.-]*:)(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[^\s]+$/i;
 
 /** A specification as a file names it: a path in this repository, a `rise://` address, or an `https://` URL. */
 export const SpecificationInFileSchema = printableText(1024, 'a specification').refine(
@@ -134,10 +156,18 @@ export const CAPABILITY_FILE_V4_KEYS: readonly string[] = ['systems', 'component
 export const CAPABILITY_FILE_V4_KINDS: readonly CapabilityKind[] = ['plugin', 'agent', 'command', 'hook', 'mcp-server'];
 const PLUGIN_COMPONENT_KINDS: readonly CapabilityKind[] = ['skill', 'agent', 'command', 'hook', 'mcp-server'];
 
+/** The keys version 5 added to a row. A file holding one of them, a CLI that lists its commands, or a header that declares package folders, is written as version 5. */
+export const CAPABILITY_FILE_V5_KEYS: readonly string[] = ['cli', 'consumers'];
+
+/** A row that only version 5 can hold: one of its keys, or a CLI listing its commands. */
+function needsVersion5(row: { kind: string } & Record<string, unknown>): boolean {
+  return CAPABILITY_FILE_V5_KEYS.some((key) => row[key] !== undefined) || (row.kind === 'cli' && row.components !== undefined);
+}
+
 /** What a person or an agent said about a row that the scan never says, and that keeps the row through every rescan. */
 function heldByPerson(row: CapabilityFileRow): boolean {
   return Boolean(row.realizes?.length || row.achieves || row.stage || row.specifications?.length || row.issues?.length || row.hosting || row.episodes?.length ||
-    row.systems?.length || row.declaredComponents?.length);
+    row.systems?.length || row.declaredComponents?.length || row.consumers?.length);
 }
 
 /** The package.json an `app` row is read from: the first of its files that is one. Undefined for any other kind. */
@@ -158,6 +188,28 @@ export function stagedWithoutCode(row: Pick<CapabilityFileRow, 'stage'>): boolea
   return row.stage !== undefined && STAGES_WITHOUT_CODE.includes(row.stage.stage);
 }
 
+/**
+ * A row being built somewhere other than the commit read: at stage
+ * `prototype` or `implementation`, its stage grounded in an issue or a pull
+ * request (`owner/repo#n`) or a branch (`owner/repo@<branch>`). A reader keeps
+ * it at that stage, because its grounding says where the code is.
+ */
+export function builtElsewhere(row: Pick<CapabilityFileRow, 'stage'>): boolean {
+  return row.stage !== undefined && STAGES_BUILT_ELSEWHERE.includes(row.stage.stage) && row.stage.grounding.some(isWorkReference);
+}
+
+/** The file of a command a person names, as the repository holds it. Undefined for a path outside the repository. */
+export function commandFileIn(file: string): string | undefined {
+  const name = file.trim().replace(/^\.\//, '');
+  return name && !name.endsWith('/') && REPOSITORY_PATH.test(name) && !holdsUnsafeCharacter(name) ? name : undefined;
+}
+
+/** The CLI a command's name says it belongs to: the first segment of `<cli>/<command>`. Undefined for a name of one segment. */
+export function commandCliName(name: string): string | undefined {
+  const slash = name.indexOf('/');
+  return slash > 0 && slash < name.length - 1 ? name.slice(0, slash) : undefined;
+}
+
 const CapabilityFileRowObject = z
   .object({
     kind: z.enum(CAPABILITY_KINDS as unknown as [CapabilityKind, ...CapabilityKind[]]),
@@ -166,7 +218,7 @@ const CapabilityFileRowObject = z
     address: printableText(600, 'an address'),
     statement: StatementSchema.and(printableText(STATEMENT_MAX_CHARACTERS, 'a statement')).optional(),
     status: StatementStatusSchema,
-    /** For a CLI: the package that ships it. */
+    /** For a CLI, or a skill a package's `files` ship: that package. A row with no stage of its own is read at its package's. */
     package: printableText(214, 'a package name').optional(),
     /**
      * The platform capabilities this one serves (`capability:<slug>`, capabilities.spec.md):
@@ -231,6 +283,27 @@ const CapabilityFileRowObject = z
     declaredComponents: ComponentRefsSchema.optional(),
     /** Version 4. The plugin that carries this component. */
     plugin: PluginRefSchema.optional(),
+    /** Version 5. For a command of a CLI: that CLI's address. */
+    cli: CliRefSchema.optional(),
+    /**
+     * Version 5. What reads this capability, in this repository or another, where no
+     * package.json says so: said by a person or an agent, never by the scan.
+     */
+    consumers: z
+      .array(
+        z
+          .object({
+            consumer: printableText(1024, 'a consumer').refine((t) => ConsumerRefSchema.safeParse(t).success, 'a consumer is a miadi-capability:// address or an https:// URL'),
+            reads: StatementSchema.and(printableText(STATEMENT_MAX_CHARACTERS, 'what it reads')).optional(),
+            statedBy: printableText(200, 'a name').refine((t) => t !== SCAN_AUTHOR, 'a person or an agent says what reads a capability'),
+            statedAt: FileTimestampSchema,
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(32)
+      .refine((rows) => new Set(rows.map((r) => r.consumer)).size === rows.length, 'each consumer is named once')
+      .optional(),
     /** `grounding` here is the files that say so, relative to the repository. */
     ...attributionShape,
     // The attribution a file holds is text someone else committed: printable, with its times in full.
@@ -248,13 +321,23 @@ export const CAPABILITY_FILE_ROW_KEYS: readonly string[] = Object.keys(Capabilit
 export const CapabilityFileRowSchema = CapabilityFileRowObject.superRefine((row, ctx) => {
   refineAttribution(row, ctx);
   refineStatementPresence(row.status, row.statement, 'statement', ctx);
-  for (const field of ['components', 'declaredComponents'] as const) {
-    if (row[field] && row.kind !== 'plugin') {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field], message: 'only a plugin lists its components' });
-    }
+  if (row.components && row.kind !== 'plugin' && row.kind !== 'cli') {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['components'], message: 'only a plugin lists its components, and a CLI its commands' });
+  }
+  if (row.components && row.kind === 'cli' && row.components.some((ref) => !/^miadi-capability:\/\/[^/]+\/[^/]+\/command\//.test(ref))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['components'], message: 'a CLI lists commands' });
+  }
+  if (row.declaredComponents && row.kind !== 'plugin') {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['declaredComponents'], message: 'only a plugin lists its components' });
   }
   if (row.plugin && !PLUGIN_COMPONENT_KINDS.includes(row.kind)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['plugin'], message: 'only a plugin component names its plugin' });
+  }
+  if (row.cli && row.kind !== 'command') {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['cli'], message: 'only a command names its CLI' });
+  }
+  if (row.cli && row.plugin) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['cli'], message: 'a command is carried by a plugin or by a CLI, not both' });
   }
 });
 export type CapabilityFileRow = z.infer<typeof CapabilityFileRowSchema>;
@@ -309,6 +392,7 @@ export function parseCapabilityFile(text: string, options: ParseCapabilityFileOp
       header = parsed.data;
       if (extra.length) issues.push({ severity: newer, file: CAPABILITY_FILE, line: 1, message: `header keys ${extra.join(', ')} are not known to format version ${CAPABILITY_FILE_VERSION}` });
       if (header.version > CAPABILITY_FILE_VERSION) issues.push({ severity: newer, file: CAPABILITY_FILE, line: 1, message: `written in format version ${header.version}; this version reads version ${CAPABILITY_FILE_VERSION} and what it knows of the rest` });
+      if (header.packages && header.version < 5) issues.push({ severity: newer, file: CAPABILITY_FILE, line: 1, message: 'declared package folders require format version 5' });
     }
   } catch (error) {
     issues.push({ severity: 'error', file: CAPABILITY_FILE, line: 1, message: `not JSON: ${(error as Error).message}` });
@@ -346,11 +430,14 @@ export function parseCapabilityFile(text: string, options: ParseCapabilityFileOp
     if (header && header.version < 4 && (CAPABILITY_FILE_V4_KINDS.includes(row.kind) || CAPABILITY_FILE_V4_KEYS.some((field) => Object.hasOwn(row, field)))) {
       issues.push({ severity: newer, file: CAPABILITY_FILE, line, message: 'plugin components and system links require format version 4' });
     }
+    if (header && header.version < 5 && needsVersion5(row)) {
+      issues.push({ severity: newer, file: CAPABILITY_FILE, line, message: 'the commands of a CLI and the consumers of a capability require format version 5' });
+    }
     if (header) {
-      const links = [...(row.components ?? []), ...(row.declaredComponents ?? []), ...(row.plugin ? [row.plugin] : [])];
+      const links = [...(row.components ?? []), ...(row.declaredComponents ?? []), ...(row.plugin ? [row.plugin] : []), ...(row.cli ? [row.cli] : [])];
       const foreign = links.find((ref) => !capabilityRefInRepository(ref, header.repository));
       if (foreign) {
-        issues.push({ severity: 'error', file: CAPABILITY_FILE, line, message: `plugin and component addresses must name ${header.repository}: ${foreign}` });
+        issues.push({ severity: 'error', file: CAPABILITY_FILE, line, message: `plugin, CLI and component addresses must name ${header.repository}: ${foreign}` });
         return;
       }
     }
@@ -378,13 +465,15 @@ const byKindThenName = (a: CapabilityFileRow, b: CapabilityFileRow) =>
   (KIND_ORDER.get(a.kind) ?? 9) - (KIND_ORDER.get(b.kind) ?? 9) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
 /** The file's text: the header, then one row per line in a fixed order, so a diff shows only what changed. */
-export function renderCapabilityFile(repository: string, rows: readonly CapabilityFileRow[]): string {
+export function renderCapabilityFile(repository: string, rows: readonly CapabilityFileRow[], options: { /** the header's declared package folders */ packages?: readonly string[] } = {}): string {
   const holds = (keys: readonly string[]) => rows.some((r) => keys.some((k) => (r as Record<string, unknown>)[k] !== undefined));
+  const packages = [...new Set(options.packages ?? [])];
   let version = 1;
   if (holds(CAPABILITY_FILE_V2_KEYS)) version = 2;
   if (holds(CAPABILITY_FILE_V3_KEYS) || rows.some((r) => CAPABILITY_FILE_V3_KINDS.includes(r.kind))) version = 3;
   if (holds(CAPABILITY_FILE_V4_KEYS) || rows.some((r) => CAPABILITY_FILE_V4_KINDS.includes(r.kind))) version = 4;
-  const header: CapabilityFileHeader = { schema: CAPABILITY_FILE_SCHEMA, version, repository: repository.replace(/^repository:/, '') };
+  if (packages.length || rows.some((r) => needsVersion5(r))) version = 5;
+  const header: CapabilityFileHeader = { schema: CAPABILITY_FILE_SCHEMA, version, repository: repository.replace(/^repository:/, ''), ...(packages.length ? { packages } : {}) };
   const lines = [...rows].sort(byKindThenName).map((r) =>
     JSON.stringify({
       kind: r.kind,
@@ -404,6 +493,8 @@ export function renderCapabilityFile(repository: string, rows: readonly Capabili
       ...(r.components?.length ? { components: r.components } : {}),
       ...(r.declaredComponents?.length ? { declaredComponents: r.declaredComponents } : {}),
       ...(r.plugin ? { plugin: r.plugin } : {}),
+      ...(r.cli ? { cli: r.cli } : {}),
+      ...(r.consumers?.length ? { consumers: r.consumers.map(consumerInOrder) } : {}),
       statedBy: r.statedBy,
       statedAt: r.statedAt,
       grounding: r.grounding,
@@ -413,6 +504,13 @@ export function renderCapabilityFile(repository: string, rows: readonly Capabili
     }),
   );
   return [JSON.stringify(header), ...lines].join('\n') + '\n';
+}
+
+type ConsumerInFile = NonNullable<CapabilityFileRow['consumers']>[number];
+
+/** One consumer with its keys in the order the file writes them. */
+function consumerInOrder(c: ConsumerInFile): ConsumerInFile {
+  return { consumer: c.consumer, ...(c.reads ? { reads: c.reads } : {}), statedBy: c.statedBy, statedAt: c.statedAt };
 }
 
 /** A row's hosting with its keys in the order the file writes them. */
@@ -448,6 +546,7 @@ export function capabilityFileRows(artefacts: readonly Artefact[], ctx: { reposi
       ...(a.package ? { package: a.package } : {}),
       ...(a.components?.length ? { components: [...new Set(a.components)] } : {}),
       ...(a.plugin ? { plugin: a.plugin } : {}),
+      ...(a.cli ? { cli: a.cli } : {}),
       statedBy: SCAN_AUTHOR,
       statedAt: ctx.statedAt,
       grounding: [a.path],
@@ -504,6 +603,8 @@ export function mergeCapabilityFile(existing: readonly CapabilityFileRow[], scan
     } else {
       next = scan;
     }
+    // The shipping package is the scan's to say: a skill moved out of its package's files no longer names it.
+    if (!scan.package) delete next.package;
     // What a capability realizes, achieves, where it stands, its specifications and its issues are never the scan's to say: they stay through every rescan.
     if (row.realizes?.length) next = { ...next, realizes: row.realizes };
     if (row.achieves) next = { ...next, achieves: row.achieves };
@@ -519,6 +620,9 @@ export function mergeCapabilityFile(existing: readonly CapabilityFileRow[], scan
     else delete next.components;
     if (scan.plugin) next.plugin = scan.plugin;
     else delete next.plugin;
+    if (scan.cli) next.cli = scan.cli;
+    else delete next.cli;
+    if (row.consumers?.length) next = { ...next, consumers: row.consumers };
     if (JSON.stringify(rowForCompare(next)) !== JSON.stringify(rowForCompare(row))) changed.push(key);
     rows.push(next);
   }
@@ -548,7 +652,16 @@ function rowForCompare(row: CapabilityFileRow) {
  */
 export function capabilityFileFacets(rows: readonly CapabilityFileRow[], ctx: { repository: string; commit: string }): CapabilityFacet[] {
   const where = `${ctx.repository.replace(/^repository:/, '')}@${ctx.commit.slice(0, 12)}`;
-  return rows.map((r) => ({
+  // A CLI or a skill that a package ships stands where its package stands, until someone says otherwise of it.
+  const packages = new Map(rows.filter((r) => r.kind === 'package').map((r) => [r.name, r]));
+  const stageOf = (r: CapabilityFileRow): CapabilityFileRow['stage'] => {
+    if (r.stage) return r.stage;
+    const shippedBy = r.package !== undefined && r.kind !== 'package' ? packages.get(r.package) : undefined;
+    if (!shippedBy?.stage) return undefined;
+    const address = capabilityAddress(ctx.repository, 'package', shippedBy.name);
+    return { ...shippedBy.stage, grounding: [...new Set([...shippedBy.stage.grounding, address])] };
+  };
+  return rows.map((r) => ({ r, stage: stageOf(r) })).map(({ r, stage }) => ({
     nodeId: capabilityId(r.kind, r.name),
     name: r.name,
     ...(r.statement ? { statement: r.statement } : {}),
@@ -561,7 +674,7 @@ export function capabilityFileFacets(rows: readonly CapabilityFileRow[], ctx: { 
     ...(r.revisedBy ? { revisedBy: r.revisedBy } : {}),
     ...(r.revisedAt ? { revisedAt: r.revisedAt } : {}),
     ...(r.achieves ? { achieves: { ...r.achieves } } : {}),
-    ...(r.stage ? { stage: { ...r.stage, grounding: [...r.stage.grounding] } } : {}),
+    ...(stage ? { stage: { ...stage, grounding: [...stage.grounding] } } : {}),
     ...(r.specifications?.length ? { specifications: r.specifications.map((s) => specificationAddress(ctx.repository, s)) } : {}),
     ...(r.issues?.length ? { issues: [...r.issues] } : {}),
     ...(r.hosting ? { hosting: { ...hostingInOrder(r.hosting), grounding: [...r.hosting.grounding] } as CapabilityHosting } : {}),
@@ -569,6 +682,8 @@ export function capabilityFileFacets(rows: readonly CapabilityFileRow[], ctx: { 
     ...(r.systems?.length ? { systems: [...r.systems] } : {}),
     ...(r.components?.length ? { components: [...r.components] } : {}),
     ...(r.plugin ? { plugin: r.plugin } : {}),
+    ...(r.cli ? { cli: r.cli } : {}),
+    ...(r.consumers?.length ? { consumers: r.consumers.map(consumerInOrder) } : {}),
   }));
 }
 
@@ -591,10 +706,14 @@ export interface CapabilityStatementInput {
   specifications?: string[];
   /** Issues to add, `owner/repo#n`. */
   issues?: string[];
-  /** For an app or plugin: its folder in the repository, `.` the root. */
+  /** For an app or plugin: its folder in the repository, `.` the root. For a command of a CLI: the file that defines it. */
   path?: string;
   /** The plugin manifest the repository reader verified in `path`. */
   pluginManifest?: string;
+  /** What reads it: capability addresses or `https://` URLs. Each one named again replaces what was said of it before. */
+  consumers?: string[];
+  /** What the consumers given with it read, at most 55 words. */
+  reads?: string;
   /** Where it is hosted, said by `by` at `at`. Replaces the hosting held before. */
   hosting?: { urls?: string[]; deployedBy: string; authoredIn?: string; change?: string; grounding: string[] };
   /** Episodes to add, `miadi-chronicle://<n>`. */
@@ -606,7 +725,9 @@ export interface CapabilityStatementInput {
   /**
    * The file's repository, `owner/name`. With it, a capability the file does not
    * hold yet is added when it is stated at stage `specified`: a capability can be
-   * written down before any code provides it.
+   * written down before any code provides it. One being built elsewhere is added
+   * at `prototype` or `implementation`, its stage grounded in an issue, a pull
+   * request or a branch.
    */
   repository?: string;
 }
@@ -627,7 +748,7 @@ export class CapabilityInputError extends Error {
 export function stateCapabilityRow(rows: readonly CapabilityFileRow[], input: CapabilityStatementInput): { rows: CapabilityFileRow[] } | { error: string } {
   if (input.by.trim() === SCAN_AUTHOR) return { error: `"${SCAN_AUTHOR}" is the scan's name: a statement is said by a person` };
   if (holdsUnsafeCharacter(input.by)) return { error: 'a name holds no control character' };
-  for (const [what, words] of [['a statement', input.statement], ['what it achieves', input.achieves], ['how a change reaches it', input.hosting?.change]] as const) {
+  for (const [what, words] of [['a statement', input.statement], ['what it achieves', input.achieves], ['how a change reaches it', input.hosting?.change], ['what it reads', input.reads]] as const) {
     if (words === undefined) continue;
     if (holdsUnsafeCharacter(words) || codePoints(words) > STATEMENT_MAX_CHARACTERS) return { error: `${what} is at most ${STATEMENT_MAX_CHARACTERS} printable characters` };
     const check = checkStatement(words);
@@ -650,16 +771,27 @@ export function stateCapabilityRow(rows: readonly CapabilityFileRow[], input: Ca
   if (badEpisode !== undefined) return { error: `${badEpisode} is not an episode: miadi-chronicle://<n>` };
   const badSystem = input.systems?.find((s) => !SystemRefSchema.safeParse(s).success);
   if (badSystem !== undefined) return { error: `${badSystem} is not a system: rise://<owner>/<repo>/<path>.sysdf.json[@revision]` };
+  if (input.reads !== undefined && !input.consumers?.length) return { error: 'what is read is said of a consumer: name it' };
+  const badConsumer = input.consumers?.find((c) => holdsUnsafeCharacter(c) || !ConsumerRefSchema.safeParse(c).success);
+  if (badConsumer !== undefined) return { error: `${badConsumer} is not a consumer: a miadi-capability://<owner>/<repo>/<kind>/<name> address or an https:// URL` };
   if (input.components?.length && input.kind !== 'plugin') return { error: 'only a plugin lists its components' };
   const badComponent = input.components?.find((ref) =>
     !ComponentRefSchema.safeParse(ref).success || (input.repository && !capabilityRefInRepository(ref, input.repository)),
   );
   if (badComponent !== undefined) return { error: `${badComponent} is not a component capability address in this repository` };
-  if (input.path !== undefined && input.kind !== 'app' && input.kind !== 'plugin') {
-    return { error: 'a path names the folder of an app or a plugin: state it as app/<name> or plugin/<name>' };
+  if (input.path !== undefined && input.kind !== 'app' && input.kind !== 'plugin' && input.kind !== 'command') {
+    return { error: 'a path names the folder of an app or a plugin, or the file that defines a command of a CLI: state it as app/<name>, plugin/<name> or command/<cli>/<command>' };
   }
-  const packageManifest = input.path === undefined ? undefined : appManifestIn(input.path);
-  if (input.path !== undefined && !packageManifest) return { error: `${input.path} is not a folder in this repository` };
+  // A command of a CLI is named <cli>/<command>, and its CLI is a row the file already holds.
+  const commandFile = input.kind === 'command' && input.path !== undefined ? commandFileIn(input.path) : undefined;
+  if (input.kind === 'command' && input.path !== undefined && !commandFile) return { error: `${input.path} is not a file in this repository` };
+  const owner = input.kind === 'command' ? commandCliName(input.name) : undefined;
+  const carriedByCli = owner !== undefined && rows.some((r) => r.kind === 'cli' && r.name === owner);
+  if (commandFile && !owner) return { error: `a command of a CLI is named <cli>/<command>: ${input.name} names no CLI` };
+  if (commandFile && !carriedByCli) return { error: `the file holds no cli/${owner}: run capabilities scan --write first, a command is carried by a CLI the scan found` };
+  if (commandFile && !input.repository) return { error: 'a command is enrolled in a file that names its repository' };
+  const packageManifest = input.path === undefined || input.kind === 'command' ? undefined : appManifestIn(input.path);
+  if (input.path !== undefined && input.kind !== 'command' && !packageManifest) return { error: `${input.path} is not a folder in this repository` };
   const manifest = input.kind === 'plugin' && packageManifest ? input.pluginManifest : packageManifest;
   if (input.kind === 'plugin' && packageManifest) {
     const claudeManifest = packageManifest.replace(/package\.json$/, '.claude-plugin/plugin.json');
@@ -680,6 +812,22 @@ export function stateCapabilityRow(rows: readonly CapabilityFileRow[], input: Ca
       grounding: [manifest],
       revision: 'pending',
     };
+  } else if (!row && commandFile && input.repository) {
+    // A command is enrolled by naming the file that defines it. The scan confirms that file and its CLI at each commit.
+    row = {
+      kind: 'command',
+      name: input.name,
+      address: capabilityAddress(input.repository, 'command', input.name),
+      status: 'needs-resolution',
+      cli: capabilityAddress(input.repository, 'cli', owner!),
+      statedBy: input.by,
+      statedAt: input.at,
+      grounding: [commandFile],
+      revision: 'pending',
+    };
+  } else if (row && commandFile && input.repository) {
+    if (row.plugin) return { error: `${key} is a command of the plugin ${row.plugin}, not of a CLI` };
+    row = { ...row, cli: capabilityAddress(input.repository, 'cli', owner!), grounding: [commandFile, ...row.grounding.filter((g) => g !== commandFile)] };
   } else if (row && manifest) {
     if (row.kind === 'plugin') {
       const otherGrounding = row.grounding.filter((path) => !/(?:^|\/)(?:\.claude-plugin\/plugin\.json|package\.json)$/.test(path));
@@ -690,9 +838,11 @@ export function stateCapabilityRow(rows: readonly CapabilityFileRow[], input: Ca
   }
   if (!row) {
     // A capability no code provides yet is written down at stage specified, grounded in its specification.
-    if (input.stage !== 'specified' || !input.repository) {
+    // One being built somewhere else than this commit is written down at prototype or implementation, grounded in where the work is.
+    const elsewhere = input.stage !== undefined && STAGES_BUILT_ELSEWHERE.includes(input.stage) && Boolean(stageGrounding?.some(isWorkReference));
+    if ((input.stage !== 'specified' && !elsewhere) || !input.repository) {
       return {
-        error: `the file holds no ${key}: run capabilities scan --write first, or state it at --stage specified with its --specification${input.kind === 'app' || input.kind === 'plugin' ? `, or name the ${input.kind}'s folder with --path` : ''}`,
+        error: `the file holds no ${key}: run capabilities scan --write first, or state it at --stage specified with its --specification, or at --stage prototype or implementation with --stage-grounding owner/repo#n or owner/repo@<branch> when it is being built there${input.kind === 'app' || input.kind === 'plugin' ? `, or name the ${input.kind}'s folder with --path` : ''}${input.kind === 'command' ? ', or name the file that defines it with --path' : ''}`,
       };
     }
     row = {
@@ -700,6 +850,8 @@ export function stateCapabilityRow(rows: readonly CapabilityFileRow[], input: Ca
       name: input.name,
       address: capabilityAddress(input.repository, input.kind, input.name),
       status: 'needs-resolution',
+      // A command not built yet still says which CLI will carry it.
+      ...(carriedByCli ? { cli: capabilityAddress(input.repository, 'cli', owner!) } : {}),
       statedBy: input.by,
       statedAt: input.at,
       grounding: [...stageGrounding!],
@@ -707,7 +859,7 @@ export function stateCapabilityRow(rows: readonly CapabilityFileRow[], input: Ca
     };
   }
   const says = Boolean(input.realizes || input.achieves !== undefined || input.stage || input.specifications || input.issues ||
-    input.hosting || input.episodes || input.systems?.length || input.components?.length || (isNew && manifest));
+    input.hosting || input.episodes || input.systems?.length || input.components?.length || input.consumers?.length || (isNew && (manifest || commandFile)) || (!isNew && commandFile));
   if (input.statement === undefined && !row.statement && !says) return { error: `${key} has no statement to affirm: give it one` };
   let next: CapabilityFileRow =
     input.statement !== undefined
@@ -743,6 +895,11 @@ export function stateCapabilityRow(rows: readonly CapabilityFileRow[], input: Ca
     };
   }
   if (input.episodes) next = { ...next, episodes: [...new Set([...(row.episodes ?? []), ...input.episodes])] };
+  if (input.consumers?.length) {
+    const named = [...new Set(input.consumers)];
+    const said = named.map((consumer) => ({ consumer, ...(input.reads !== undefined ? { reads: input.reads } : {}), statedBy: input.by, statedAt: input.at }));
+    next = { ...next, consumers: [...(row.consumers ?? []).filter((c) => !named.includes(c.consumer)), ...said] };
+  }
   if (input.systems?.length) next.systems = [...new Set([...(row.systems ?? []), ...input.systems])];
   if (input.components?.length) {
     next.declaredComponents = [...new Set([...(row.declaredComponents ?? []), ...input.components])];

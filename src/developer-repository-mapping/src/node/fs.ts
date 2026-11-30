@@ -15,7 +15,7 @@
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import type { z } from 'zod';
-import { CapabilityFacetSchema } from '@medicine-wheel/capabilities';
+import { CapabilityFacetSchema, type CapabilityFacet } from '@medicine-wheel/capabilities';
 import { relationKey } from '../check';
 import { readMapping, type MappingRead } from '../read';
 import { toJsonl } from '../jsonl';
@@ -96,8 +96,33 @@ function normalize(mapping: RepositoryMapping): { mapping: RepositoryMapping; fa
     capabilities: parse(MAPPING_FILES.capabilities, CapabilityFacetSchema, mapping.capabilities, (r) => r.nodeId),
     relations: parse(MAPPING_FILES.relations, RelationRowSchema, mapping.relations, relationKey),
     owners: parse(MAPPING_FILES.owners, OwnerRegistrationSchema, mapping.owners, (o) => o.hub),
+    ...(mapping.provided ? { provided: parse(MAPPING_FILES.provided, CapabilityFacetSchema, mapping.provided, providedKey) } : {}),
   };
   return { mapping: normalized, failures };
+}
+
+/** One provided capability: its id and the repository that provides it, case-folded. */
+export const providedKey = (row: { nodeId: string; providedBy: readonly string[] }): string =>
+  `${row.providedBy.map((p) => p.toLowerCase()).sort().join(',')} ${row.nodeId}`;
+const byProvided = (a: Parameters<typeof providedKey>[0], b: Parameters<typeof providedKey>[0]) =>
+  providedKey(a) < providedKey(b) ? -1 : providedKey(a) > providedKey(b) ? 1 : 0;
+
+/** The text of `provided.jsonl`: rows by repository, then by capability id, keys in schema order. Throws when a row would not read back. */
+export function renderProvided(rows: readonly CapabilityFacet[]): string {
+  const failures: string[] = [];
+  const parsed = rows.map((row) => {
+    const result = CapabilityFacetSchema.safeParse(row);
+    if (result.success) return result.data as CapabilityFacet;
+    failures.push(...result.error.issues.map((i) => `${providedKey(row)}: ${i.path.join('.')}${i.path.length ? ': ' : ''}${i.message}`));
+    return row;
+  });
+  if (failures.length) throw new Error(`nothing written; these rows would not read back:\n  ${failures.join('\n  ')}`);
+  return toJsonl([...parsed].sort(byProvided));
+}
+
+/** Write a hub's `provided.jsonl` alone, beside itself and renamed into place. The other files are not touched. */
+export async function writeProvided(dir: string, rows: readonly CapabilityFacet[]): Promise<void> {
+  await writeAtomically(path.join(dir, MAPPING_FILES.provided), renderProvided(rows));
 }
 
 async function writeAtomically(file: string, text: string): Promise<void> {
@@ -121,6 +146,7 @@ export async function writeMappingDir(dir: string, given: RepositoryMapping): Pr
   if (mapping.manifest.kind === 'meta' || mapping.owners.length) {
     await writeAtomically(path.join(dir, MAPPING_FILES.owners), toJsonl(mapping.owners));
   }
+  if (mapping.provided) await writeAtomically(path.join(dir, MAPPING_FILES.provided), renderProvided(mapping.provided));
 }
 
 /** Make an empty mapping folder. Refuses a folder that already holds any mapping file. */

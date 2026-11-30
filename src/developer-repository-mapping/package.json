@@ -25,6 +25,7 @@
   "files": [
     "dist",
     "schema",
+    "skills",
     "README.md"
   ],
   "scripts": {

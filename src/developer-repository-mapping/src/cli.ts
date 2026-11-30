@@ -11,10 +11,13 @@
  *   mw-repomap hub [<path>] [--json]
  *   mw-repomap serve [<path>] [--port <n>] [--host <address>] [--local]
  *   mw-repomap wheel [<path>] [--local]
- *   mw-repomap capabilities scan [<clone>] [--write|--check] [--ref <ref>] [--repository <owner/name>]
- *   mw-repomap capabilities state <kind>/<name> [<statement>] --by <who> [--realizes <capability:slug>,…] [--achieves <words>] [--stage <stage> [--stage-grounding <evidence>,…]] [--specification <path|rise://…>,…] [--system <rise://…sysdf.json>,…] [--component <miadi-capability://…>,…] [--issue <owner/repo#n>,…] [--path <app or plugin folder>] [--deployed-by <who> --hosting-grounding <evidence>,… [--hosted-at <url>,…] [--authored-in <where>] [--change <words>]] [--episode <miadi-chronicle://n>,…] [--clone <path>]
+ *   mw-repomap capabilities scan [<clone>] [--write|--check] [--ref <ref>] [--repository <owner/name>] [--package-folders <dir>,…]
+ *   mw-repomap capabilities state <kind>/<name> [<statement>] --by <who> [--realizes <capability:slug>,…] [--achieves <words>] [--stage <stage> [--stage-grounding <evidence>,…]] [--specification <path|rise://…>,…] [--system <rise://…sysdf.json>,…] [--component <miadi-capability://…>,…] [--issue <owner/repo#n>,…] [--path <app or plugin folder, or a command's file>] [--consumer <miadi-capability://…|https://…>,… [--reads <words>]] [--deployed-by <who> --hosting-grounding <evidence>,… [--hosted-at <url>,…] [--authored-in <where>] [--change <words>]] [--episode <miadi-chronicle://n>,…] [--clone <path>]
  *   mw-repomap capabilities show [<clone>] [--ref <ref>] [--repository <owner/name>] [--json]
  *   mw-repomap capabilities map [<clone>...] [--root <dir>] [--list <file>] [--out <file>] [--packages <file>] [--ref <ref>] [--design] [--npm-consumer <owner/repo:folder>] [--package-evidence <jsonl>] [--json]
+ *   mw-repomap capabilities index <hub> [<clone>...] [--root <dir>] [--list <file>] [--write|--check] [--ref <ref>] [--json]
+ *   mw-repomap skill list | show <name> | install <name>...|--all [--dir <folder>] [--replace]
+ *   mw-repomap --version
  *
  * <path> is a mapping folder, or an owner hub clone holding
  * .miadi/repository-mapping/; the current directory when absent. A meta hub
@@ -27,12 +30,19 @@
  * `capabilities scan --write` keeps .miadi/capabilities.jsonl in the clone's
  * working tree and commits nothing. `--check` writes nothing and exits 1 when
  * the file would change. `capabilities map` goes through clones, reads each
- * one's own file or its files, and prints one map.
+ * one's own file or its files, and prints one map. `capabilities index`
+ * copies into a hub's provided.jsonl what the repositories it lists say they
+ * provide, and nothing of a repository it does not list.
+ *
+ * `skill` lists, prints and installs the skills this package ships: the
+ * method for writing a repository's capability file and for keeping a hub.
  *
  * Exit codes: 0 done, 1 the mapping has errors or a read failed, 2 usage error.
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { indexProvidedCapabilities } from './node/capability-index';
+import { DEFAULT_SKILL_INSTALL_DIR, installShippedSkills, listShippedSkills, readShippedSkill } from './node/skills';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { hasErrors } from './check';
@@ -63,13 +73,16 @@ const USAGE = [
   '       mw-repomap hub [<path>] [--json]',
   '       mw-repomap serve [<path>] [--port <n>] [--host <address>] [--local]',
   '       mw-repomap wheel [<path>] [--local]',
-  '       mw-repomap capabilities scan [<clone>] [--write|--check] [--ref <ref>] [--repository <owner/name>]',
-  '       mw-repomap capabilities state <kind>/<name> [<statement>] --by <who> [--realizes <capability:slug>,…] [--achieves <words>] [--stage <stage> [--stage-grounding <evidence>,…]] [--specification <path|rise://…>,…] [--system <rise://…sysdf.json>,…] [--component <miadi-capability://…>,…] [--issue <owner/repo#n>,…] [--path <app or plugin folder>] [--deployed-by <who> --hosting-grounding <evidence>,… [--hosted-at <url>,…] [--authored-in <where>] [--change <words>]] [--episode <miadi-chronicle://n>,…] [--clone <path>]',
+  '       mw-repomap capabilities scan [<clone>] [--write|--check] [--ref <ref>] [--repository <owner/name>] [--package-folders <dir>,…]',
+  '       mw-repomap capabilities state <kind>/<name> [<statement>] --by <who> [--realizes <capability:slug>,…] [--achieves <words>] [--stage <stage> [--stage-grounding <evidence>,…]] [--specification <path|rise://…>,…] [--system <rise://…sysdf.json>,…] [--component <miadi-capability://…>,…] [--issue <owner/repo#n>,…] [--path <app or plugin folder, or a command\'s file>] [--consumer <miadi-capability://…|https://…>,… [--reads <words>]] [--deployed-by <who> --hosting-grounding <evidence>,… [--hosted-at <url>,…] [--authored-in <where>] [--change <words>]] [--episode <miadi-chronicle://n>,…] [--clone <path>]',
   '       mw-repomap capabilities show [<clone>] [--ref <ref>] [--repository <owner/name>] [--json]',
   '       mw-repomap capabilities map [<clone>...] [--root <dir>] [--list <file>] [--out <file>] [--packages <file>] [--ref <ref>] [--design] [--npm-consumer <owner/repo:folder>] [--package-evidence <jsonl>] [--json]',
+  '       mw-repomap capabilities index <hub> [<clone>...] [--root <dir>] [--list <file>] [--write|--check] [--ref <ref>] [--json]',
+  '       mw-repomap skill list | show <name> | install <name>...|--all [--dir <folder>] [--replace]',
+  '       mw-repomap --version',
 ].join('\n');
 
-const BOOLEAN_FLAGS = new Set(['meta', 'local', 'json', 'write', 'check', 'design', 'help']);
+const BOOLEAN_FLAGS = new Set(['meta', 'local', 'json', 'write', 'check', 'design', 'help', 'version', 'all', 'replace']);
 
 /** The flags each command takes. Any other flag is a usage error, so a misspelling never passes silently. */
 const COMMAND_FLAGS: Record<string, readonly string[]> = {
@@ -78,7 +91,8 @@ const COMMAND_FLAGS: Record<string, readonly string[]> = {
   list: ['lifecycle', 'drift', 'revision', 'field', 'local', 'json'],
   show: ['local', 'json'],
   observe: ['dir', 'by', 'write'],
-  capabilities: ['write', 'check', 'ref', 'repository', 'by', 'clone', 'realizes', 'achieves', 'stage', 'stage-grounding', 'specification', 'system', 'component', 'issue', 'path', 'hosted-at', 'deployed-by', 'authored-in', 'change', 'hosting-grounding', 'episode', 'root', 'list', 'out', 'packages', 'design', 'npm-consumer', 'package-evidence', 'json'],
+  capabilities: ['write', 'check', 'ref', 'repository', 'package-folders', 'by', 'clone', 'realizes', 'achieves', 'stage', 'stage-grounding', 'specification', 'system', 'component', 'issue', 'path', 'consumer', 'reads', 'hosted-at', 'deployed-by', 'authored-in', 'change', 'hosting-grounding', 'episode', 'root', 'list', 'out', 'packages', 'design', 'npm-consumer', 'package-evidence', 'json'],
+  skill: ['dir', 'all', 'replace'],
   move: ['by', 'grounding'],
   hub: ['json'],
   serve: ['port', 'host', 'local'],
@@ -108,7 +122,7 @@ function parse(argv: string[]) {
   const allowed = COMMAND_FLAGS[positional[0]];
   if (allowed) {
     // --help is every command's: it prints the usage and exits 0.
-    const unknown = Object.keys(flags).filter((key) => key !== 'help' && !allowed.includes(key));
+    const unknown = Object.keys(flags).filter((key) => key !== 'help' && key !== 'version' && !allowed.includes(key));
     if (unknown.length) {
       throw new UsageError(`${positional[0]} does not take ${unknown.map((k) => `--${k}`).join(', ')}; it takes ${allowed.map((k) => `--${k}`).join(', ') || 'no flags'}`);
     }
@@ -189,7 +203,7 @@ async function validate(positional: string[], flags: Record<string, string | tru
   } else {
     printIssues(read.issues);
     const m = read.merged;
-    const rows = m ? `${m.repositories.length} repositories, ${m.features.length} features, ${m.capabilities.length} capabilities, ${m.relations.length} relations` : 'nothing read';
+    const rows = m ? `${m.repositories.length} repositories, ${m.features.length} features, ${m.capabilities.length} capabilities, ${m.relations.length} relations${m.provided?.length ? `, ${m.provided.length} provided capabilities` : ''}` : 'nothing read';
     console.error(`${errors} errors, ${warnings} warnings across ${read.hubs.length} hub(s): ${rows}`);
   }
   return errors ? 1 : 0;
@@ -235,9 +249,10 @@ async function show(positional: string[], flags: Record<string, string | true>):
   }
   const features = merged.features.filter((f) => f.repository === repo.nodeId);
   const relations = merged.relations.filter((r) => r.from === repo.nodeId || r.to === repo.nodeId);
+  const provided = (merged.provided ?? []).filter((c) => c.providedBy.some((p) => p.toLowerCase() === repo.nodeId.toLowerCase()));
   const reading = reconcileLifecycle(repo);
   if (flags.json) {
-    console.log(JSON.stringify({ repository: repo, reading, features, relations, source: merged.sources[repo.nodeId] }, null, 2));
+    console.log(JSON.stringify({ repository: repo, reading, features, relations, provided, source: merged.sources[repo.nodeId] }, null, 2));
     return 0;
   }
   const lines = [
@@ -252,6 +267,12 @@ async function show(positional: string[], flags: Record<string, string | true>):
     ...features.map((f) => `    ${f.name} [${f.status}]${f.realizes ? ` → ${f.realizes}` : ''}${f.statement ? `: ${f.statement}` : ''}`),
     `  relations (${relations.length}):`,
     ...relations.map((r) => `    ${r.from} ${r.type} ${r.to}`),
+    ...(provided.length
+      ? [
+          `  provides (${provided.length}, from its own capability file as the hub last indexed it):`,
+          ...provided.map((c) => printable(`    ${(kindOf(c.nodeId) ?? 'other').padEnd(8)} ${c.name}${c.stage ? ` (${c.stage.stage})` : ''}${c.statement ? ` — ${c.statement}` : ` [${c.status}]`}`)),
+        ]
+      : []),
     `  read: ${repo.grounding.join(', ')}`,
     `  stated by ${repo.statedBy} at ${repo.statedAt}${repo.revisedBy ? `, ${repo.revision} by ${repo.revisedBy} at ${repo.revisedAt}` : ''}`,
     `  from ${merged.sources[repo.nodeId]}`,
@@ -369,10 +390,11 @@ const SCAN_OBSERVER = () => `mw-repomap capabilities (${os.userInfo().username}@
 
 /** The flags each capabilities subcommand takes: a flag another subcommand takes is a usage error here, never ignored. */
 const CAPABILITY_FLAGS: Record<string, readonly string[]> = {
-  scan: ['write', 'check', 'ref', 'repository'],
-  state: ['by', 'clone', 'realizes', 'achieves', 'stage', 'stage-grounding', 'specification', 'system', 'component', 'issue', 'path', 'hosted-at', 'deployed-by', 'authored-in', 'change', 'hosting-grounding', 'episode'],
+  scan: ['write', 'check', 'ref', 'repository', 'package-folders'],
+  state: ['by', 'clone', 'realizes', 'achieves', 'stage', 'stage-grounding', 'specification', 'system', 'component', 'issue', 'path', 'consumer', 'reads', 'hosted-at', 'deployed-by', 'authored-in', 'change', 'hosting-grounding', 'episode'],
   show: ['ref', 'repository', 'json'],
   map: ['root', 'list', 'out', 'packages', 'ref', 'design', 'npm-consumer', 'package-evidence', 'json'],
+  index: ['root', 'list', 'write', 'check', 'ref', 'json'],
 };
 
 /** Text from a file someone else committed, printable: a control or bidirectional character never reaches the terminal. */
@@ -394,10 +416,13 @@ async function capabilitiesScan(positional: string[], flags: Record<string, stri
   // The commit being worked on: a person writes the file on the branch they will commit it to.
   const repository = text(flags, 'repository');
   const ref = text(flags, 'ref') ?? 'HEAD';
+  // The folders to read beside the workspace's. `.` alone declares none: the root is always read.
+  const packageFolders = text(flags, 'package-folders')?.split(',').map((f) => f.trim().replace(/^\.\//, '').replace(/\/+$/, '')).filter((f) => f && f !== '.');
   const scan = await scanRepository(clone, {
     ref,
     ...(repository ? { repository } : {}),
     ...(ref === 'HEAD' ? { includeWorkingPluginEnrollments: true } : {}),
+    ...(packageFolders ? { packageFolders } : {}),
     observedBy: SCAN_OBSERVER(),
   });
   printCapabilityIssues(scan.issues);
@@ -408,6 +433,7 @@ async function capabilitiesScan(positional: string[], flags: Record<string, stri
   }
   if (result.ignored) console.error(`warning: this repository's ignore rules match ${CAPABILITY_FILE}, so git add leaves it out. Add the line !${CAPABILITY_FILE} after the rule that matches it.`);
   const at = `${result.repository} @ ${scan.commit.slice(0, 12)}`;
+  if (scan.packageFolders.length) console.error(printable(`package folders the file declares: ${scan.packageFolders.join(', ')}`));
   if (flags.write) {
     console.error(`${at}: ${scan.fileRows.length} found. ${result.wrote ? `wrote ${result.file}` : `${CAPABILITY_FILE} is up to date`} (${changeLine(result)})`);
     return 0;
@@ -447,6 +473,9 @@ async function capabilitiesState(positional: string[], flags: Record<string, str
   const change = text(flags, 'change');
   const hostingGrounding = items('hosting-grounding');
   const episodes = items('episode');
+  const consumers = items('consumer');
+  const reads = text(flags, 'reads');
+  if (reads !== undefined && !consumers?.length) throw new UsageError('--reads says what a consumer reads: give --consumer <miadi-capability://…|https://…>');
   if (!deployedBy && (hostedAt || authoredIn !== undefined || change !== undefined || hostingGrounding)) {
     throw new UsageError('--hosted-at, --authored-in, --change and --hosting-grounding describe where it is hosted: give --deployed-by <who>');
   }
@@ -468,6 +497,8 @@ async function capabilitiesState(positional: string[], flags: Record<string, str
       ? { hosting: { deployedBy, grounding: hostingGrounding ?? [], ...(hostedAt ? { urls: hostedAt } : {}), ...(authoredIn !== undefined ? { authoredIn } : {}), ...(change !== undefined ? { change } : {}) } }
       : {}),
     ...(episodes ? { episodes } : {}),
+    ...(consumers ? { consumers } : {}),
+    ...(reads !== undefined ? { reads } : {}),
   });
   const said = [
     row.realizes ? `realizes ${row.realizes.map((r) => r.capability).join(', ')}` : '',
@@ -479,6 +510,8 @@ async function capabilitiesState(positional: string[], flags: Record<string, str
     row.issues ? `issues ${row.issues.join(', ')}` : '',
     row.hosting ? `hosted by ${row.hosting.deployedBy}` : '',
     row.episodes ? `episodes ${row.episodes.join(', ')}` : '',
+    row.cli ? `a command of ${row.cli}` : '',
+    row.consumers ? `${row.consumers.length} consumer(s)` : '',
   ].filter(Boolean);
   console.error(`${row.kind}/${row.name} ${row.revision} by ${by}${said.length ? `, ${said.join(', ')}` : ''} in ${file}`);
   return 0;
@@ -505,6 +538,8 @@ async function capabilitiesShow(positional: string[], flags: Record<string, stri
     for (const system of c.systems ?? []) console.log(printable(`           drawn in ${system}`));
     for (const component of c.components ?? []) console.log(printable(`           contains ${component}`));
     if (c.plugin) console.log(printable(`           carried by ${c.plugin}`));
+    if (c.cli) console.log(printable(`           a command of ${c.cli}`));
+    for (const x of c.consumers ?? []) console.log(printable(`           read by ${x.consumer}${x.reads ? `: ${x.reads}` : ''} (${x.statedBy})`));
     if (c.issues?.length) console.log(printable(`           tracked by ${c.issues.join(', ')}`));
     for (const line of hostingLines(c)) console.log(printable(`           ${line}`));
     if (c.episodes?.length) console.log(printable(`           held by ${c.episodes.join(', ')}`));
@@ -580,14 +615,14 @@ async function capabilitiesMap(positional: string[], flags: Record<string, strin
         continue;
       }
       const c = r.counts!;
-      const plugins = c.plugin ? ` ${c.plugin} plugin${c.plugin === 1 ? '' : 's'}` : '';
+      const plugins = `${c.plugin ? ` ${c.plugin} plugin${c.plugin === 1 ? '' : 's'}` : ''}${c.command ? ` ${c.command} command${c.command === 1 ? '' : 's'}` : ''}`;
       const stale = r.drift && (r.drift.added.length || r.drift.removed.length) ? `  file behind by ${r.drift.added.length + r.drift.removed.length}` : '';
       console.log(`  ${r.repository!.replace(/^repository:/, '').padEnd(36)} ${r.source!.padEnd(5)} ${String(c.package).padStart(3)} packages ${String(c.cli).padStart(3)} CLIs ${String(c.skill).padStart(3)} skills${plugins}  @${r.commit!.slice(0, 12)}${stale}`);
       printCapabilityIssues(r.issues, r.repository!.replace(/^repository:/, ''));
     }
     for (const c of map.collisions) console.error(printable(`warning: ${c.names.join(' and ')} share the id ${c.nodeId}, so one wheel node stands for both`));
     for (const s of map.shared) console.error(printable(`note: ${s.nodeId} is provided by ${s.repositories.map((r) => r.replace(/^repository:/, '')).join(' and ')}; each speaks for its own`));
-    console.log(`${map.capabilities.length} capabilities from ${map.repositories.length - failed.length} repositories, ${map.consumes.length} consumes relations between their packages${map.realizes.length ? `, ${map.realizes.length} realizes` : ''}${failed.length ? `, ${failed.length} could not be read` : ''}${skipped.length ? `, ${skipped.length} folders skipped` : ''}`);
+    console.log(`${map.capabilities.length} capabilities from ${map.repositories.length - failed.length} repositories, ${map.consumes.length} consumes relations between their packages${map.consumedBy.length ? `, ${map.consumedBy.length} read by what no package.json declares` : ''}${map.realizes.length ? `, ${map.realizes.length} realizes` : ''}${failed.length ? `, ${failed.length} could not be read` : ''}${skipped.length ? `, ${skipped.length} folders skipped` : ''}`);
     if (design) {
       console.log(`${design.nodes.length} design projection nodes and ${design.edges.length} relations`);
       printCapabilityIssues(design.issues);
@@ -607,13 +642,55 @@ async function capabilities(positional: string[], flags: Record<string, string |
     return 0;
   }
   const allowed = sub ? CAPABILITY_FLAGS[sub] : undefined;
-  if (!allowed) throw new UsageError('capabilities needs scan, state, show or map');
+  if (!allowed) throw new UsageError('capabilities needs scan, state, show, map or index');
   const unknown = Object.keys(flags).filter((k) => !allowed.includes(k));
   if (unknown.length) throw new UsageError(`capabilities ${sub} does not take ${unknown.map((k) => `--${k}`).join(', ')}; it takes ${allowed.map((k) => `--${k}`).join(', ')}`);
   if (sub === 'scan') return capabilitiesScan(positional, flags);
   if (sub === 'state') return capabilitiesState(positional, flags);
   if (sub === 'show') return capabilitiesShow(positional, flags);
+  if (sub === 'index') return capabilitiesIndex(positional, flags);
   return capabilitiesMap(positional, flags);
+}
+
+/** The clones a command names, under --root and in --list, each once. */
+function clonesFrom(named: readonly string[], flags: Record<string, string | true>): { clones: string[]; skipped: { dir: string; reason: string }[] } {
+  const clones = [...named];
+  const skipped: { dir: string; reason: string }[] = [];
+  const root = text(flags, 'root');
+  if (root) {
+    if (!existsSync(root)) throw new Error(`--root ${root} does not exist`);
+    clones.push(...findClones(root, { onSkip: (dir, reason) => skipped.push({ dir, reason }) }));
+    const unread = skipped.find((s) => path.resolve(s.dir) === path.resolve(root));
+    if (unread) throw new Error(`--root ${root} cannot be read: ${unread.reason}`);
+  }
+  const list = text(flags, 'list');
+  if (list) clones.push(...readFileSync(list, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')));
+  return { clones: [...new Set(clones.map((c) => path.resolve(c)))], skipped };
+}
+
+async function capabilitiesIndex(positional: string[], flags: Record<string, string | true>): Promise<number> {
+  if (!positional[2]) throw new UsageError('capabilities index needs the hub: a mapping folder, or a hub clone holding .miadi/repository-mapping/');
+  if (flags.write && flags.check) throw new UsageError('--write changes the index and --check does not: pick one');
+  const dir = await mappingDir(positional[2]);
+  const { clones, skipped } = clonesFrom(positional.slice(3), flags);
+  for (const s of skipped) console.error(printable(`skipped ${s.dir}: ${s.reason}`));
+  if (!clones.length) throw new UsageError('capabilities index needs clones: name them, or --root <dir>, or --list <file>');
+  const result = await indexProvidedCapabilities(dir, clones, { ...(text(flags, 'ref') ? { ref: text(flags, 'ref') } : {}), observedBy: SCAN_OBSERVER(), write: flags.write === true });
+  if (flags.json) {
+    const { text: _text, ...answer } = result;
+    console.log(JSON.stringify(answer, null, 2));
+  } else {
+    for (const i of result.indexed) console.log(printable(`  ${i.repository.replace(/^repository:/, '').padEnd(36)} ${String(i.capabilities).padStart(3)} capabilities  @${i.commit.slice(0, 12)}`));
+    for (const n of result.noFile) console.error(printable(`not indexed: ${n.repository.replace(/^repository:/, '')} holds no capability file of its own (capabilities scan --write there, commit it, then index)`));
+    for (const n of result.notListed) console.error(printable(`not indexed: ${n.repository.replace(/^repository:/, '')} is not a repository this hub lists, so nothing of it is written here`));
+    for (const f of result.failed) console.error(printable(`could not be read: ${f.clone}: ${f.error}`));
+    printCapabilityIssues(result.issues);
+    const kept = result.kept.length ? `, ${result.kept.length} repositories kept as they were` : '';
+    const state = flags.write ? (result.wrote ? `wrote ${result.file}` : 'the index is up to date') : flags.check ? (result.differs ? 'the index is behind: run capabilities index --write' : 'the index is up to date') : `nothing written (--write keeps them in ${result.file})`;
+    console.error(`${result.rows.length} provided capabilities from ${result.indexed.length} repositories read${kept}. ${state}`);
+  }
+  if (result.failed.length) return 1;
+  return flags.check && result.differs ? 1 : 0;
 }
 
 const COMMANDS: Record<string, (positional: string[], flags: Record<string, string | true>) => Promise<number>> = {
@@ -627,11 +704,64 @@ const COMMANDS: Record<string, (positional: string[], flags: Record<string, stri
   serve,
   wheel,
   capabilities,
+  skill,
 };
+
+/** The package's own version, read from the manifest installed beside the build. */
+function packageVersion(): string {
+  try {
+    return (JSON.parse(readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')) as { version?: string }).version ?? 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/** List, print or install the skills this package ships. A skill is a document: nothing here runs one. */
+async function skill(positional: string[], flags: Record<string, string | true>): Promise<number> {
+  const sub = positional[1];
+  const shipped = listShippedSkills();
+  if (sub === 'list' || sub === undefined) {
+    for (const s of shipped) console.log(printable(`${s.name}${s.description ? ` — ${s.description}` : ''}`));
+    console.error(`${shipped.length} skill(s) shipped with @medicine-wheel/developer-repository-mapping ${packageVersion()}. Read one: mw-repomap skill show <name>. Install: mw-repomap skill install --all --dir <folder>`);
+    return 0;
+  }
+  if (sub === 'show') {
+    const name = positional[2];
+    if (!name || positional.length > 3) throw new UsageError(`skill show needs one name: ${shipped.map((s) => s.name).join(', ')}`);
+    const body = readShippedSkill(name);
+    if (body === undefined) throw new UsageError(`no skill named ${name}: ${shipped.map((s) => s.name).join(', ')}`);
+    process.stdout.write(body.endsWith('\n') ? body : `${body}\n`);
+    return 0;
+  }
+  if (sub === 'install') {
+    const names = flags.all ? shipped.map((s) => s.name) : positional.slice(2);
+    if (!names.length) throw new UsageError(`skill install needs a name or --all: ${shipped.map((s) => s.name).join(', ')}`);
+    const unknown = names.find((n) => !shipped.some((s) => s.name === n));
+    if (unknown) throw new UsageError(`no skill named ${unknown}: ${shipped.map((s) => s.name).join(', ')}`);
+    const into = path.resolve(text(flags, 'dir') ?? DEFAULT_SKILL_INSTALL_DIR);
+    const results = installShippedSkills(names, into, { replace: flags.replace === true });
+    for (const r of results) {
+      console.log(
+        r.outcome === 'installed'
+          ? `installed ${r.name} in ${r.target}`
+          : r.outcome === 'current'
+            ? `${r.name} is already in ${r.target}, the same text`
+            : `${r.name}: ${r.target} holds a different SKILL.md, left as it is (--replace writes this version over it)`,
+      );
+    }
+    if (!text(flags, 'dir')) console.error('written under .mw/skills/ here. An agent that loads skills from a folder reads them from its own: --dir ~/.claude/skills for Claude Code, --dir ~/.agents/skills for agents that read that one.');
+    return results.some((r) => r.outcome === 'differs') ? 1 : 0;
+  }
+  throw new UsageError('skill needs list, show <name> or install <name>...|--all');
+}
 
 async function main(): Promise<number> {
   const { positional, flags } = parse(process.argv.slice(2));
   const command = positional[0];
+  if (flags.version) {
+    console.log(packageVersion());
+    return 0;
+  }
   if (command === 'help' || flags.help) {
     console.log(USAGE);
     return 0;

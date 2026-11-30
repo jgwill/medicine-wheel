@@ -6,7 +6,7 @@
  * meta hub with every owner hub it registers, and serve the small web page.
  */
 
-export { findMappingDir, readMappingDir, writeMappingDir, initMappingDir } from './fs';
+export { findMappingDir, readMappingDir, writeMappingDir, initMappingDir, renderProvided, writeProvided, providedKey } from './fs';
 export { readActivity, originRepository } from './git';
 export type { ReadActivityOptions } from './git';
 export { defaultHubSource, readMappingSource, readHub, HUB_FETCH_TIMEOUT_MS } from './hub';
@@ -14,8 +14,12 @@ export type { FetchLike, HubStatus, HubRead, ReadHubOptions } from './hub';
 export { createMappingServer, toView, LOOPBACK_HOSTS } from './server';
 export type { MappingView, MappingServerOptions } from './server';
 export { MAPPING_PAGE } from './page';
-export { buildCapabilityMap, findClones, readRepositoryCapabilities, scanRepository, stateCapability, writeCapabilityFile } from './capability-scan';
-export type { CapabilityMap, CapabilityMapRepository, RealizesEdge, RepositoryCapabilities, ScanOptions, ScanResult, WriteCapabilityFileResult } from './capability-scan';
+export { buildCapabilityMap, consumedByEdges, findClones, readRepositoryCapabilities, scanRepository, stateCapability, writeCapabilityFile } from './capability-scan';
+export type { CapabilityMap, CapabilityMapRepository, ConsumedByEdge, RealizesEdge, RepositoryCapabilities, ScanOptions, ScanResult, WriteCapabilityFileResult } from './capability-scan';
+export { indexProvidedCapabilities } from './capability-index';
+export type { CapabilityIndexResult } from './capability-index';
+export { listShippedSkills, readShippedSkill, installShippedSkills, SHIPPED_SKILLS_DIR, DEFAULT_SKILL_INSTALL_DIR } from './skills';
+export type { ShippedSkill, SkillInstallResult } from './skills';
 export { buildDesignProjection } from './design-projection';
 export type { DesignProjection, DesignProjectionIssue, ProjectedDesignNode } from './design-projection';
 export { readNpmLockEvidence, readPackageEvidenceFile } from './package-evidence';

@@ -93,6 +93,16 @@ export function mergeMappings(readings: readonly HubReading[]): MergedMapping {
       sources[c.nodeId] = hub;
     }
 
+    // Each hub speaks for what its own repositories provide.
+    const acceptedFolded = new Set([...accepted].map((id) => id.toLowerCase()));
+    for (const c of mapping.provided ?? []) {
+      if (!c.providedBy.every((p) => acceptedFolded.has(p.toLowerCase()))) {
+        issues.push({ severity: 'warning', file: hub, nodeId: c.nodeId, message: `${hub} holds ${c.nodeId} of ${c.providedBy.join(', ')}, which is not read from ${hub}; skipped` });
+        continue;
+      }
+      (merged.provided ??= []).push(c);
+    }
+
     for (const rel of mapping.relations) {
       const key = relationKey(rel);
       const speaker = speakingOwner(rel.from)?.toLowerCase();

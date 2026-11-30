@@ -42,9 +42,13 @@ import {
 | `IssueRefSchema`, `ISSUE_REF` | The issues that track it: `owner/repo#n`, never a bare `#n`. |
 | `CapabilityHosting`, `CapabilityHostingSchema`, `HOSTING_URL` | Where it runs (`urls`, http or https), who deploys it (`deployedBy`), where its code is written when not in the repository that holds it (`authoredIn`), how a change reaches it (`change`, at most 55 words), with who said so, when, and from what. |
 | `EpisodeRefSchema`, `EPISODE_REF` | The chronicle episodes that hold it: `miadi-chronicle://<n>`. |
+| `CapabilityConsumer`, `CapabilityConsumerSchema`, `ConsumerRefSchema`, `CAPABILITY_ADDRESS` | What reads a capability, in this repository or another: a capability address or an `https://` URL, what it reads in at most 55 words, and who said so. For a reader no `package.json` declares. |
+| `CliRefSchema` | The CLI that carries a command: `miadi-capability://<owner>/<repo>/cli/<name>`. A CLI lists its commands in `components`. |
+| `STAGES_BUILT_ELSEWHERE`, `isWorkReference`, `BRANCH_REF` | `prototype` and `implementation`: stages whose code may be in a pull request or on a branch. A stage grounded in `owner/repo#n` or `owner/repo@<branch>` says where. |
 
 `achieves`, `stage`, `specifications` and `issues` (0.27.15), `hosting` and `episodes` (0.27.16,
-jgwill/medicine-wheel#177) are optional on `CapabilityFacet`, so every row written before stays valid.
+jgwill/medicine-wheel#177), `cli` and `consumers` (0.27.20, jgwill/medicine-wheel#188) are optional on
+`CapabilityFacet`, so every row written before stays valid.
 
 Schemas are strict: in rows written by models, an unknown key is far more often a
 misspelling than a new field.

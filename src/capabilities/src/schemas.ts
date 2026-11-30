@@ -127,6 +127,36 @@ export const PluginRefSchema = z.string().max(419).regex(
   'a plugin is a miadi-capability://<owner>/<repo>/plugin/<name> address',
 );
 
+/** The CLI that carries a command: `miadi-capability://<owner>/<repo>/cli/<name>`. */
+export const CliRefSchema = z.string().max(419).regex(
+  new RegExp(`^miadi-capability://${REPOSITORY}/cli/${CAPABILITY_SEGMENT}$(?![\\s\\S])`),
+  'a CLI is a miadi-capability://<owner>/<repo>/cli/<name> address',
+);
+
+/** Any capability's address: `miadi-capability://<owner>/<repo>/<kind>/<name>`, the name of one or more segments. */
+export const CAPABILITY_ADDRESS = new RegExp(
+  `^miadi-capability://${REPOSITORY}/[a-z][a-z0-9-]{0,39}/(?:${CAPABILITY_SEGMENT}/)*${CAPABILITY_SEGMENT}$(?![\\s\\S])`,
+);
+
+/** What reads a capability: another capability's address, or an `https://` URL. */
+export const ConsumerRefSchema = z
+  .string()
+  .max(1024)
+  .refine((s) => CAPABILITY_ADDRESS.test(s) || /^https:\/\/[^\s]+$/.test(s), 'a consumer is a miadi-capability:// address or an https:// URL');
+
+/** One consumer of a capability, what it reads in at most {@link STATEMENT_WORD_LIMIT} words, and who said so. */
+export const CapabilityConsumerSchema = z
+  .object({
+    consumer: ConsumerRefSchema,
+    reads: StatementSchema.optional(),
+    statedBy: z.string().min(1),
+    statedAt: TimestampSchema,
+  })
+  .strict();
+
+export const CapabilityConsumersSchema = z.array(CapabilityConsumerSchema).min(1).max(32)
+  .refine((rows) => new Set(rows.map((r) => r.consumer)).size === rows.length, 'each consumer is named once');
+
 export const SystemRefsSchema = z.array(SystemRefSchema).min(1).max(32)
   .refine((refs) => new Set(refs).size === refs.length, 'systems must be distinct');
 
@@ -137,6 +167,18 @@ export const ComponentRefsSchema = z.array(ComponentRefSchema).min(1)
 export const ISSUE_REF = /^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*#[1-9][0-9]*$/;
 
 export const IssueRefSchema = z.string().regex(ISSUE_REF, 'an issue is owner/repo#n');
+
+/**
+ * Where work in progress is: a branch or a commit of a repository,
+ * `owner/repo@<branch>`. With {@link ISSUE_REF} (an issue or a pull request),
+ * the two forms that ground a capability still being built.
+ */
+export const BRANCH_REF = /^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._\/-]{0,199}$/;
+
+/** True for what says where a capability is being built: `owner/repo#n` or `owner/repo@<branch>`. */
+export function isWorkReference(text: string): boolean {
+  return ISSUE_REF.test(text) || BRANCH_REF.test(text);
+}
 
 /** `miadi-chronicle:<n>` or `miadi-chronicle:<folder>`, `//` after the scheme accepted. */
 export const EPISODE_REF = /^miadi-chronicle:(?:\/\/)?[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
@@ -176,6 +218,8 @@ export const CapabilityFacetSchema = z
     systems: SystemRefsSchema.optional(),
     components: ComponentRefsSchema.optional(),
     plugin: PluginRefSchema.optional(),
+    cli: CliRefSchema.optional(),
+    consumers: CapabilityConsumersSchema.optional(),
     ...attributionShape,
   })
   .strict()

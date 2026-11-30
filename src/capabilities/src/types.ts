@@ -127,6 +127,24 @@ export interface CapabilityHosting {
   grounding: string[];
 }
 
+/**
+ * A package, a page or another capability that reads what a capability
+ * produces, as someone said it. Never the scan's to say: a dependency in a
+ * package.json is read by the scan as a `consumes` edge, and this is for a
+ * reader the files do not declare, such as a page that reads the folders a
+ * command writes.
+ */
+export interface CapabilityConsumer {
+  /** A capability address (`miadi-capability://<owner>/<repo>/<kind>/<name>`) or an `https://` URL. */
+  consumer: string;
+  /** What it reads, at most {@link STATEMENT_WORD_LIMIT} words. */
+  reads?: string;
+  /** A person or an agent seat. */
+  statedBy: string;
+  /** ISO 8601. */
+  statedAt: string;
+}
+
 /** A platform capability. Annotates a `RelationalNode` of type `'knowledge'`. */
 export interface CapabilityFacet extends Attribution {
   /** → `RelationalNode.id`, `capability:<slug>` */
@@ -153,10 +171,14 @@ export interface CapabilityFacet extends Attribution {
   episodes?: string[];
   /** Revision-addressable Stateloom systems that draw this capability. */
   systems?: string[];
-  /** For a plugin, the capability addresses of the components it carries. */
+  /** For a plugin, the capability addresses of the components it carries. For a CLI, those of its commands. */
   components?: string[];
   /** For a plugin component, the capability address of its plugin. */
   plugin?: string;
+  /** For a command of a CLI, the capability address of that CLI. */
+  cli?: string;
+  /** What reads it, in this repository or another, and who said so. */
+  consumers?: CapabilityConsumer[];
 }
 
 /** Every stage, in the order a capability usually lives them. */
@@ -168,6 +190,13 @@ export const CAPABILITY_STAGES: readonly CapabilityStage[] = ['specified', 'prot
  * the commit it reads holds nothing of that name.
  */
 export const STAGES_WITHOUT_CODE: readonly CapabilityStage[] = ['specified', 'retired'];
+
+/**
+ * Stages at which the code may live somewhere other than the commit a reader
+ * reads: a pull request, a branch. A reader keeps such a row when its stage is
+ * grounded in where the work is ({@link isWorkReference}).
+ */
+export const STAGES_BUILT_ELSEWHERE: readonly CapabilityStage[] = ['prototype', 'implementation'];
 
 /**
  * One provider's claim on a capability. It comes from a capability's own

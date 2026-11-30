@@ -19,6 +19,7 @@ import {
   LOOPBACK_HOSTS,
   createMappingServer,
   findMappingDir,
+  indexProvidedCapabilities,
   initMappingDir,
   originRepository,
   readActivity,
@@ -30,6 +31,7 @@ import {
   writeCapabilityFile,
   writeMappingDir,
 } from "../src/developer-repository-mapping/src/node/index";
+import { checkMapping, mergeMappings } from "../src/developer-repository-mapping/src/index";
 import type { RepositoryFacet } from "../src/developer-repository-mapping/src/index";
 
 let root: string;
@@ -229,7 +231,8 @@ describe("reading a clone", () => {
     expect((await read()).capabilities.some((c) => c.nodeId === "capability:plugin-pilot")).toBe(false);
     const enrolled = await scanRepository(clone, { ...options, includeWorkingPluginEnrollments: true });
     const componentKeys = ["agent/pilot/reviewer", "command/pilot/check", "hook/pilot/SessionStart", "mcp-server/pilot/desk", "skill/pilot"];
-    expect(enrolled.issues).toEqual([]);
+    // ordinary/package.json names a package no workspace declares: the scan says so and reads nothing of it (jgwill/medicine-wheel#185).
+    expect(enrolled.issues).toEqual([{ severity: "warning", file: ".miadi/capabilities.jsonl", message: expect.stringMatching(/^1 package\.json file names a package this scan did not read \(ordinary in ordinary\).*--package-folders ordinary$/) }]);
     expect(enrolled.fileRows.find((r) => r.address === address("plugin/pilot"))?.components).toEqual(componentKeys.map(address));
     expect(enrolled.fileRows.find((r) => r.address === address("plugin/@example/bridge"))?.grounding).toEqual(["pi/bridge/package.json"]);
     expect(enrolled.fileRows.map((r) => r.address)).not.toContain(address("plugin/other"));
@@ -270,6 +273,86 @@ describe("reading a clone", () => {
     const broken = await scan();
     expect(broken.issues).toContainEqual(expect.objectContaining({ severity: "error", file: "claude/pilot/.claude-plugin/plugin.json" }));
     await expect(writeCapabilityFile(clone, broken, { write: true })).rejects.toThrow(/nothing was written/);
+  });
+});
+
+describe("a hub's index of what its repositories provide", () => {
+  const options = { observedBy: "test", ref: "HEAD", now: new Date("2026-11-30T10:00:00Z") };
+  const git = (cwd: string, _env: Record<string, string>, ...args: string[]) =>
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf-8" }).trim();
+  /** A clone of acme/<name> holding one package, with or without its own committed capability file. */
+  async function provider(name: string, withFile: boolean): Promise<string> {
+    const clone = path.join(root, "index-clones", name);
+    fs.mkdirSync(clone, { recursive: true });
+    git(clone, {}, "init", "-q", "-b", "main");
+    git(clone, {}, "remote", "add", "origin", `git@github.com:acme/${name}.git`);
+    fs.writeFileSync(path.join(clone, "package.json"), JSON.stringify({ name: `@acme/${name}`, version: "1.0.0", description: `The ${name} package.`, bin: { [name]: "cli.js" } }));
+    git(clone, {}, "add", ".");
+    git(clone, {}, "commit", "-qm", "a package");
+    if (withFile) {
+      await writeCapabilityFile(clone, await scanRepository(clone, options), { write: true });
+      git(clone, {}, "add", ".");
+      git(clone, {}, "commit", "-qm", "what it provides");
+    }
+    return clone;
+  }
+
+  it("copies rows only for repositories the hub lists and that hold their own file, and keeps the others as they were", async () => {
+    const dir = hubDir("acme");
+    await initMappingDir(dir, manifest("acme"));
+    await writeMappingDir(dir, { manifest: manifest("acme"), repositories: [repo("repository:acme/Tool"), repo("repository:acme/kit"), repo("repository:acme/bare")], features: [], capabilities: [], relations: [], owners: [] });
+    const tool = await provider("tool", true);
+    const kit = await provider("kit", true);
+    const secret = await provider("secret", true);
+    const bare = await provider("bare", false);
+
+    // Nothing is written without --write, and the answer says what would be.
+    const dry = await indexProvidedCapabilities(dir, [tool, secret, bare], { ...options, write: false });
+    expect([dry.differs, dry.wrote, fs.existsSync(dry.file)]).toEqual([true, false, false]);
+    // The hub spells the repository acme/Tool: the clone of acme/tool is that row.
+    expect(dry.indexed.map((i) => [i.repository, i.capabilities])).toEqual([["repository:acme/Tool", 2]]);
+    expect(dry.notListed.map((n) => n.repository)).toEqual(["repository:acme/secret"]);
+    expect(dry.noFile.map((n) => n.repository)).toEqual(["repository:acme/bare"]);
+
+    const first = await indexProvidedCapabilities(dir, [tool, secret, bare], { ...options, write: true });
+    expect(first.wrote).toBe(true);
+    const text = fs.readFileSync(first.file, "utf8");
+    expect(text).not.toContain("secret");
+    expect(text).not.toContain("bare");
+    const rows = text.trim().split("\n").map((l) => JSON.parse(l));
+    expect(rows.map((r) => [r.nodeId, r.providedBy])).toEqual([["capability:cli-tool", ["repository:acme/Tool"]], ["capability:package-acme-tool", ["repository:acme/Tool"]]]);
+    expect(rows[1].grounding[0]).toMatch(/^acme\/tool@[0-9a-f]{12}:package\.json$/);
+    // The other mapping files are not rewritten.
+    expect((await readMappingDir(dir)).mapping?.provided).toHaveLength(2);
+    expect((await readHub(dir)).issues).toEqual([]);
+
+    // A second repository is added; the first one's rows stay though it was not read this time.
+    const second = await indexProvidedCapabilities(dir, [kit], { ...options, write: true });
+    expect(second.kept).toEqual(["repository:acme/Tool"]);
+    expect(second.rows.map((r) => r.nodeId)).toEqual(["capability:cli-tool", "capability:package-acme-tool", "capability:cli-kit", "capability:package-acme-kit"]);
+    expect((await indexProvidedCapabilities(dir, [tool, kit], { ...options, write: false })).differs).toBe(false);
+    // observe --write and move rewrite the folder: the index is read and written back.
+    const reread = await readMappingDir(dir);
+    await writeMappingDir(dir, reread.mapping!);
+    expect(fs.readFileSync(first.file, "utf8")).toBe(second.text);
+  });
+
+  it("refuses, at validation, a provided row whose repository the hub does not list", async () => {
+    const dir = hubDir("acme");
+    const read = await readMappingDir(dir);
+    const foreign = { ...read.mapping!.provided![0]!, providedBy: ["repository:acme/secret"] };
+    const issues = checkMapping({ ...read.mapping!, provided: [...read.mapping!.provided!, foreign, read.mapping!.provided![0]!] });
+    expect(issues.filter((i) => i.severity === "error").map((i) => i.message)).toEqual([
+      "capability:cli-kit is provided by repository:acme/secret, which this hub does not list; a hub indexes only what its own repositories provide",
+      "capability:cli-kit of repository:acme/kit appears more than once",
+    ]);
+    // A meta hub reads an owner's index with the owner's repositories, and skips rows of a repository it did not read from that hub.
+    const merged = mergeMappings([
+      { hub: "jgwill/jgwill", mapping: { manifest: manifest("jgwill", "meta"), repositories: [], features: [], capabilities: [], relations: [], owners: [] } },
+      { hub: "acme/acme", mapping: { ...read.mapping!, provided: [...read.mapping!.provided!, foreign] } },
+    ]);
+    expect(merged.provided).toHaveLength(4);
+    expect(merged.issues.map((i) => i.message).join("\n")).toMatch(/acme\/acme holds capability:cli-kit of repository:acme\/secret, which is not read from acme\/acme; skipped/);
   });
 });
 

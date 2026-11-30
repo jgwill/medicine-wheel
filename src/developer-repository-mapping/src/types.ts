@@ -176,6 +176,15 @@ export interface RepositoryMapping {
   capabilities: CapabilityFacet[];
   relations: RelationRow[];
   owners: OwnerRegistration[];
+  /**
+   * What each repository of this hub provides: rows copied from each
+   * repository's own committed capability file by `capabilities index`, one
+   * per repository and capability, each naming the commit it was read at.
+   * Absent when the hub holds no `provided.jsonl`. `capabilities` above are
+   * platform capabilities (`capability:<slug>`); these are what a repository
+   * ships (`capability:<kind>-<slug>`).
+   */
+  provided?: CapabilityFacet[];
 }
 
 /** Something a reader of a mapping should know: an error stops a writer, a warning does not. */
@@ -199,6 +208,7 @@ export const MAPPING_FILES = {
   capabilities: 'capabilities.jsonl',
   relations: 'relations.jsonl',
   owners: 'owners.jsonl',
+  provided: 'provided.jsonl',
 } as const;
 
 export const MAPPING_SCHEMA = 'medicine-wheel/repository-mapping' as const;

@@ -28,11 +28,12 @@ export type {
   CapabilityAchieves,
   CapabilityStageReading,
   CapabilityHosting,
+  CapabilityConsumer,
   CapabilityClaim,
   SharedCapability,
 } from './types';
 
-export { STATEMENT_WORD_LIMIT, CAPABILITY_STAGES, STAGES_WITHOUT_CODE } from './types';
+export { STATEMENT_WORD_LIMIT, CAPABILITY_STAGES, STAGES_WITHOUT_CODE, STAGES_BUILT_ELSEWHERE } from './types';
 
 // ── The word limit ──────────────────────────────────────────────────────────
 export { countWords, checkStatement, isSlug, capabilityNodeId } from './statement';
@@ -58,6 +59,13 @@ export {
   ComponentRefSchema,
   ComponentRefsSchema,
   PluginRefSchema,
+  CliRefSchema,
+  CAPABILITY_ADDRESS,
+  ConsumerRefSchema,
+  CapabilityConsumerSchema,
+  CapabilityConsumersSchema,
+  BRANCH_REF,
+  isWorkReference,
   ISSUE_REF,
   IssueRefSchema,
   EPISODE_REF,
