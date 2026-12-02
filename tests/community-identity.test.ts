@@ -443,3 +443,109 @@ describe("the language answers are written in (#175)", () => {
     expect(DEFAULT_CONFIG.output_languages).toEqual(["en", "fr"]);
   });
 });
+
+describe("from (host, user) to the person (#190)", () => {
+  async function load() {
+    return await import("../src/community-identity/src/index");
+  }
+  function seat(name: string, accounts: Array<{ host: string; user: string }>, extra: Record<string, unknown> = {}) {
+    const node = personNode({ name, role: "participant", local_accounts: accounts });
+    return { ...node, metadata: { ...node.metadata, ...extra } };
+  }
+
+  it("names the person who holds a known account, whichever of their accounts is asked", async () => {
+    const { personByLocalAccount } = await load();
+    const guillaume = seat("Guillaume", [{ host: "gaia", user: "guillaume" }, { host: "gaia", user: "jgi" }]);
+    const ava = seat("Ava", [{ host: "gaia", user: "ava" }]);
+    const mia = seat("Mia", [{ host: "gaia", user: "mia" }, { host: "ilex", user: "mia" }]);
+    const nodes = [guillaume, ava, mia];
+
+    for (const [account, who] of [
+      [{ host: "gaia", user: "guillaume" }, guillaume],
+      [{ host: "gaia", user: "jgi" }, guillaume],
+      [{ host: "gaia", user: "ava" }, ava],
+      [{ host: "gaia", user: "mia" }, mia],
+      [{ host: "ilex", user: "mia" }, mia],
+    ] as const) {
+      const answer = personByLocalAccount(nodes, account);
+      expect(answer.found).toBe("person");
+      if (answer.found === "person") {
+        expect(answer.person.id).toBe(who.id);
+        expect(answer.person.name).toBe(who.name);
+        expect(answer.account).toEqual(account);
+      }
+    }
+  });
+
+  it("asks in the stored form: the host is lower-cased and both parts are trimmed", async () => {
+    const { personByLocalAccount } = await load();
+    const ava = seat("Ava", [{ host: "gaia", user: "ava" }]);
+    const answer = personByLocalAccount([ava], { host: " Gaia ", user: " ava " });
+    expect(answer).toMatchObject({ found: "person", account: { host: "gaia", user: "ava" }, person: { id: ava.id } });
+  });
+
+  it("answers 'no person holds this account' for an unknown pair, and never a near match", async () => {
+    const { personByLocalAccount } = await load();
+    const nodes = [seat("Mia", [{ host: "gaia", user: "mia" }]), seat("Ava", [{ host: "ilex", user: "ava" }])];
+
+    expect(personByLocalAccount(nodes, { host: "gaia", user: "tushell" })).toEqual({
+      found: "none",
+      account: { host: "gaia", user: "tushell" },
+      message: "no person holds tushell@gaia",
+    });
+    // The same user on another host, another user on the same host, the fully qualified name of the host:
+    // each is a different account, so each is answered as unheld.
+    expect(personByLocalAccount(nodes, { host: "ilex", user: "mia" }).found).toBe("none");
+    expect(personByLocalAccount(nodes, { host: "gaia", user: "ava" }).found).toBe("none");
+    expect(personByLocalAccount(nodes, { host: "gaia.tail3b11eb.ts.net", user: "mia" }).found).toBe("none");
+    expect(personByLocalAccount([], { host: "gaia", user: "mia" }).found).toBe("none");
+  });
+
+  it("reads only seat-holders: a human node this package does not govern holds nothing", async () => {
+    const { personByLocalAccount } = await load();
+    const ungoverned = { id: "node:human:1:old", name: "Old", type: "human" as const, metadata: { local_accounts: [{ host: "gaia", user: "mia" }] }, created_at: "", updated_at: "" };
+    expect(personByLocalAccount([ungoverned, null, undefined], { host: "gaia", user: "mia" }).found).toBe("none");
+  });
+
+  it("names nobody when two people list the same account, and says who they are", async () => {
+    const { personByLocalAccount } = await load();
+    const a = seat("A", [{ host: "gaia", user: "shared" }]);
+    const b = seat("B", [{ host: "gaia", user: "shared" }]);
+    const answer = personByLocalAccount([a, b, a], { host: "gaia", user: "shared" });
+    expect(answer.found).toBe("several");
+    expect(answer).not.toHaveProperty("person");
+    if (answer.found === "several") {
+      expect(answer.person_ids).toEqual([a.id, b.id]);
+      expect(answer.message).toContain("shared@gaia");
+    }
+  });
+
+  it("leaves out the person named by exceptId, for the check made before an account is written", async () => {
+    const { personByLocalAccount } = await load();
+    const a = seat("A", [{ host: "gaia", user: "ava" }]);
+    const b = seat("B", [{ host: "gaia", user: "ava" }]);
+    expect(personByLocalAccount([a], { host: "gaia", user: "ava" }, { exceptId: a.id }).found).toBe("none");
+    expect(personByLocalAccount([a, b], { host: "gaia", user: "ava" }, { exceptId: a.id })).toMatchObject({ found: "person", person: { id: b.id } });
+  });
+
+  it("returns a deactivated holder with its status, for the consumer to decide", async () => {
+    const { personByLocalAccount } = await load();
+    const gone = seat("Gone", [{ host: "gaia", user: "old" }], { status: "deactivated" });
+    expect(personByLocalAccount([gone], { host: "gaia", user: "old" })).toMatchObject({ found: "person", person: { id: gone.id, status: "deactivated" } });
+  });
+
+  it("refuses what is not an account instead of searching for it", async () => {
+    const { personByLocalAccount } = await load();
+    const nodes = [seat("Mia", [{ host: "gaia", user: "mia" }])];
+    for (const bad of [{ host: "gaia", user: "Not Valid" }, { host: "-bad", user: "mia" }, { host: "gaia" }, {}, { host: 1, user: "mia" }]) {
+      const answer = personByLocalAccount(nodes, bad as { host?: unknown; user?: unknown });
+      expect(answer.found).toBe("not_an_account");
+      expect(answer).not.toHaveProperty("person");
+    }
+  });
+
+  it("writes an account as <user>@<host>", async () => {
+    const { localAccountAddress } = await load();
+    expect(localAccountAddress({ host: "gaia", user: "mia" })).toBe("mia@gaia");
+  });
+});

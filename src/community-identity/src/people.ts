@@ -124,6 +124,68 @@ function uniqueAccounts(list: LocalAccount[]): LocalAccount[] {
   return list.filter((a, i) => list.findIndex((b) => sameLocalAccount(a, b)) === i);
 }
 
+/** An account written as `<user>@<host>`, the way a person and a session record name it. */
+export function localAccountAddress(account: LocalAccount): string {
+  return `${account.user}@${account.host}`;
+}
+
+/**
+ * Who holds an account, as `personByLocalAccount` answers it (#190). Each
+ * answer that names no person says why, so a consumer never has to guess:
+ *
+ * - `person`: exactly one seat-holder lists the account in `local_accounts`.
+ * - `none`: no seat-holder lists it.
+ * - `several`: more than one lists it. The wheel does not choose between
+ *   them; `person_ids` names them for whoever must settle it.
+ * - `not_an_account`: the host or the user is not a name
+ *   (`normalizeLocalAccount` returned null).
+ */
+export type LocalAccountHolder =
+  | { found: 'person'; account: LocalAccount; person: Person }
+  | { found: 'none'; account: LocalAccount; message: string }
+  | { found: 'several'; account: LocalAccount; person_ids: string[]; message: string }
+  | { found: 'not_an_account'; message: string };
+
+/**
+ * The reverse of `local_accounts`: given a host and a Unix user, the person
+ * that account acts for (#190). It reads the nodes it is given (a consumer
+ * passes its `human` and `agent` nodes) and calls nothing.
+ *
+ * The account is normalised as it is stored (lower-case host, trimmed user)
+ * and then compared exactly. A short host name and a fully qualified one are
+ * two different hosts here, as they are in storage: the account shape is
+ * `{host: <hostname -s>, user: <id -un>}`. A deactivated person still holds
+ * their accounts and is returned with `status: 'deactivated'`; whether that
+ * person may act is the consumer's decision. `exceptId` leaves one person out,
+ * for the check "does anyone else hold this account?" made before writing it.
+ *
+ * This is the lookup jgwill/Miadi ran in `lib/account-proposals.ts` as
+ * `personByLocalAccount(account, exceptId?)`, moved here so every consumer
+ * asks the same question the same way.
+ */
+export function personByLocalAccount(
+  nodes: Iterable<RelationalNode | null | undefined>,
+  account: { host?: unknown; user?: unknown },
+  options: { exceptId?: string } = {},
+): LocalAccountHolder {
+  const wanted = normalizeLocalAccount(account ?? {});
+  if (!wanted) {
+    return { found: 'not_an_account', message: `not a local account: ${JSON.stringify({ host: account?.host, user: account?.user })}` };
+  }
+  const holders: Person[] = [];
+  for (const node of nodes) {
+    const person = personFromNode(node);
+    if (!person || person.id === options.exceptId) continue;
+    if (holders.some((p) => p.id === person.id)) continue;
+    if (person.local_accounts?.some((a) => sameLocalAccount(a, wanted))) holders.push(person);
+  }
+  const address = localAccountAddress(wanted);
+  if (holders.length === 1) return { found: 'person', account: wanted, person: holders[0] };
+  if (holders.length === 0) return { found: 'none', account: wanted, message: `no person holds ${address}` };
+  const person_ids = holders.map((p) => p.id);
+  return { found: 'several', account: wanted, person_ids, message: `${holders.length} people hold ${address} (${person_ids.join(', ')}); the wheel names none of them` };
+}
+
 export function personNodeId(being: Being = 'human'): string {
   return `node:${being}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
 }
