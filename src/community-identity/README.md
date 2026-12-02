@@ -43,6 +43,8 @@ publicInvitation(inv, { circle_name: 'Ep349 circle', invited_by_name: 'Guillaume
 
 An episode's main circle (0.26.1, jgwill/medicine-wheel#168) is the circle opened for the episode with `episode_role: 'main'`: the one place its people and agent-spirits talk as the episode develops. Its main ceremony is the `talking_circle` in it whose `subject_id` is the episode's node. `episodeCircleNames` gives the default name, "Episode <N> Root Circle" since 0.26.2, and its variations for the person to choose from; opening stays the consumer's act, because a person opens a circle.
 
+A circle may also belong to a person (jgwill/medicine-wheel#189, in the release after 0.27.20): `person_id` names the person's node and `person_role: 'main'` makes it the person's own circle, where that person and the agents that serve them talk. `personMainCircle(person)` gives the circle to open (theirs, facilitated by them, ongoing, east, private), named "<Name>'s circle" unless the opener names it, and `personCircleOf(person_id, circles)` finds it. Its main ceremony is the `talking_circle` in it whose `subject_id` is the person's node id, found by `personMainCeremonyOf`. Circles carry no subject anchor: a review's circle or an episode's is bound by its ceremonies' `subject_id`. When a person's circle is opened is the consumer's decision.
+
 ```ts
 const episode = { path: '2026-10-25-episode-563-an-episode-is-born-with-its-talking-circle', number: 563, title: 'An episode is born with its talking circle' };
 episodeCircleNames(episode);          // Episode 563 Root Circle · Episode 563 circle · Episode 563 main circle · Episode 563 talking circle · Episode 563 · An episode is born…

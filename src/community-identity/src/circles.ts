@@ -12,6 +12,10 @@
  * gathered for it before any of them has held a ceremony. One of them may be
  * the episode's main circle, `episode_role: 'main'` (0.26.1), where its people
  * and agent-spirits talk as the episode develops (`episode-circle.ts`).
+ * A circle may also belong to a person, `person_id` (#189), and one of a
+ * person's circles may be their own, `person_role: 'main'`, where that person
+ * and the agents that serve them talk (`person-circle.ts`). A circle has no
+ * subject: what a gathering is about is its ceremony's `subject_id`.
  *
  * A circle also carries its answer to the agents of its members,
  * `agent_readers`: allowed or refused, with who set it. An agent can be given
@@ -50,6 +54,10 @@ export const CIRCLE_TYPES: readonly CircleType[] = ['ongoing', 'seasonal', 'one_
 export type EpisodeRole = 'main';
 export const EPISODE_ROLES: readonly EpisodeRole[] = ['main'] as const;
 
+/** What a circle is to the person it belongs to. `main`: the person's own circle, one per person (#189). */
+export type PersonRole = 'main';
+export const PERSON_ROLES: readonly PersonRole[] = ['main'] as const;
+
 export interface Circle {
   /** The node id on the wheel. */
   id: string;
@@ -68,6 +76,10 @@ export interface Circle {
   episode_path?: string;
   /** What the circle is to that episode: `main` for the episode's own circle. Absent: one circle among others. */
   episode_role?: EpisodeRole;
+  /** The person this circle belongs to, their node id, when it belongs to one (#189). */
+  person_id?: string;
+  /** What the circle is to that person: `main` for the person's own circle. Absent: one circle among the person's others. */
+  person_role?: PersonRole;
   /** The circle's answer to the agents of its members, when someone has set it. */
   agent_readers?: AgentReaders;
   created_at: string;
@@ -120,6 +132,8 @@ export const NewCircleSchema = z.object({
     .optional(),
   episode_path: z.string().trim().min(1).optional(),
   episode_role: z.enum(['main']).optional(),
+  person_id: z.string().trim().min(1).optional(),
+  person_role: z.enum(['main']).optional(),
 });
 
 export type NewCircle = z.infer<typeof NewCircleSchema>;
@@ -145,6 +159,8 @@ export function circleNode(input: NewCircle, now = new Date().toISOString()): Re
       container: { ...DEFAULT_CONTAINER, ...(input.container ?? {}) },
       ...(input.episode_path ? { episode_path: input.episode_path } : {}),
       ...(input.episode_role ? { episode_role: input.episode_role } : {}),
+      ...(input.person_id ? { person_id: input.person_id } : {}),
+      ...(input.person_role ? { person_role: input.person_role } : {}),
     },
     created_at: now,
     updated_at: now,
@@ -169,6 +185,8 @@ export function circleFromNode(node: RelationalNode | null | undefined): Circle 
     container: { ...DEFAULT_CONTAINER, ...container },
     ...(typeof meta.episode_path === 'string' && meta.episode_path ? { episode_path: meta.episode_path } : {}),
     ...((EPISODE_ROLES as readonly string[]).includes(String(meta.episode_role)) ? { episode_role: meta.episode_role as EpisodeRole } : {}),
+    ...(typeof meta.person_id === 'string' && meta.person_id ? { person_id: meta.person_id } : {}),
+    ...((PERSON_ROLES as readonly string[]).includes(String(meta.person_role)) ? { person_role: meta.person_role as PersonRole } : {}),
     ...agentReadersField(meta),
     created_at: node.created_at,
     updated_at: node.updated_at,
@@ -299,6 +317,10 @@ export const CirclePatchSchema = z
     episode_path: z.string().trim().min(1).nullable().optional(),
     /** Make the circle the episode's main one, or `null` to release it from that role. */
     episode_role: z.enum(['main']).nullable().optional(),
+    /** Give the circle to a person, or `null` to release it from one. */
+    person_id: z.string().trim().min(1).nullable().optional(),
+    /** Make the circle the person's own, or `null` to release it from that role. */
+    person_role: z.enum(['main']).nullable().optional(),
   })
   .strict();
 
@@ -321,6 +343,14 @@ export function circleNodePatch(node: RelationalNode, patch: CirclePatch): { nam
   if (patch.episode_role !== undefined) {
     if (patch.episode_role === null) delete meta.episode_role;
     else meta.episode_role = patch.episode_role;
+  }
+  if (patch.person_id !== undefined) {
+    if (patch.person_id === null) delete meta.person_id;
+    else meta.person_id = patch.person_id;
+  }
+  if (patch.person_role !== undefined) {
+    if (patch.person_role === null) delete meta.person_role;
+    else meta.person_role = patch.person_role;
   }
   if (patch.is_public !== undefined) meta.is_public = patch.is_public;
   if (patch.active !== undefined) {
