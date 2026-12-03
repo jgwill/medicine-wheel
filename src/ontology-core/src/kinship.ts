@@ -64,6 +64,14 @@ export const KINSHIP_EDGE_TYPES = {
     description: 'Two beings arise together; neither precedes the other.',
     defaultObligations: ['spirit'],
   },
+  'reaches-sessions-of': {
+    name: 'reaches-sessions-of',
+    symmetry: 'asymmetric',
+    inverse: 'sessions-reached-by',
+    description:
+      "One person reaches another person's sessions, at what the relation's grants name: to witness them, or in full. Without this relation, nothing of them is reached.",
+    defaultObligations: ['human'],
+  },
   // ── RSIS verbs (kept as-is for KuzuDB Cypher back-compat) ──────────────────
   STEWARDS: {
     name: 'STEWARDS',

@@ -188,6 +188,10 @@ export type RelationState = 'proposed' | 'active' | 'paused' | 'ended';
 export interface RelationGrant {
   kind: string;
   scope: string;
+  /** Who gave this grant: the node id of the one who said it. Kept by the grants that record it. */
+  granted_by?: string;
+  /** When it was given, as an ISO time. */
+  since?: string;
 }
 
 /**

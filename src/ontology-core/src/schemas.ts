@@ -97,6 +97,8 @@ export const RelationStateSchema = z.enum(['proposed', 'active', 'paused', 'ende
 export const RelationGrantSchema = z.object({
   kind: z.string().trim().min(1),
   scope: z.string().trim().min(1),
+  granted_by: z.string().trim().min(1).optional(),
+  since: z.string().trim().min(1).optional(),
 });
 
 /** Validates the context that authorizes and bounds a relation. */
