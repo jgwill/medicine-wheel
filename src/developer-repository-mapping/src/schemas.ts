@@ -14,6 +14,9 @@
 import { z } from 'zod';
 import {
   CapabilityNodeIdSchema,
+  CapabilityStageSchema,
+  EPISODE_REF,
+  ISSUE_REF,
   StatementSchema,
   StatementStatusSchema,
   TimestampSchema,
@@ -90,6 +93,20 @@ export const FeatureFacetSchema = z
     statement: StatementSchema.optional(),
     status: StatementStatusSchema,
     realizes: CapabilityNodeIdSchema.optional(),
+    /** Where the feature stands in its life, who said so, and from what (jgwill/medicine-wheel#195). */
+    stage: z
+      .object({
+        stage: CapabilityStageSchema,
+        statedBy: z.string().min(1).max(200),
+        statedAt: TimestampSchema,
+        grounding: z.array(z.string().min(1).max(1024)).min(1).max(32),
+      })
+      .strict()
+      .optional(),
+    /** The issues that track it, `owner/repo#n`. */
+    issues: z.array(z.string().regex(ISSUE_REF, 'an issue is owner/repo#n')).min(1).max(32).optional(),
+    /** The episodes that develop it, `miadi-chronicle://<n>`: an episode is meant to develop one feature. */
+    episodes: z.array(z.string().regex(EPISODE_REF, 'an episode is miadi-chronicle://<n>')).min(1).max(32).optional(),
     ...attributionShape,
   })
   .strict()

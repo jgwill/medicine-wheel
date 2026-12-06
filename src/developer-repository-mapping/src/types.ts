@@ -124,6 +124,12 @@ export interface FeatureFacet extends Attribution {
   status: StatementStatus;
   /** → `CapabilityFacet.nodeId` */
   realizes?: NodeId;
+  /** Where the feature stands, who said so, and from what. */
+  stage?: { stage: 'specified' | 'prototype' | 'implementation' | 'released' | 'retired'; statedBy: string; statedAt: string; grounding: string[] };
+  /** The issues that track it, `owner/repo#n`. */
+  issues?: string[];
+  /** The episodes that develop it, `miadi-chronicle://<n>`. */
+  episodes?: string[];
 }
 
 /** The relation names a mapping may write. */

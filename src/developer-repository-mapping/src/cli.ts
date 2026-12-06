@@ -264,7 +264,7 @@ async function show(positional: string[], flags: Record<string, string | true>):
     repo.fields.length ? `  fields: ${repo.fields.join(', ')}` : '',
     repo.prototypes.length ? `  prototypes: ${repo.prototypes.join(', ')}` : '',
     `  features (${features.length}):`,
-    ...features.map((f) => `    ${f.name} [${f.status}]${f.realizes ? ` → ${f.realizes}` : ''}${f.statement ? `: ${f.statement}` : ''}`),
+    ...features.map((f) => `    ${f.name} [${f.status}${f.stage ? `, ${f.stage.stage}` : ''}]${f.realizes ? ` → ${f.realizes}` : ''}${f.statement ? `: ${f.statement}` : ''}${f.episodes?.length ? ` · episodes ${f.episodes.join(', ')}` : ''}${f.issues?.length ? ` · issues ${f.issues.join(', ')}` : ''}`),
     `  relations (${relations.length}):`,
     ...relations.map((r) => `    ${r.from} ${r.type} ${r.to}`),
     ...(provided.length
