@@ -41,6 +41,7 @@ A reading of a clone's checked-out branch, taken by someone at a moment: `observ
 ### Feature
 - `nodeId`: `feature:<owner>/<name>#<kebab-slug>`; the id must name the row's `repository`.
 - `repository`, `name`, `statement` (at most 55 words, required when `clear` or `unclear`), `status`, `realizes` (a capability id, optional), attribution.
+- Optional, as a provided capability carries them (jgwill/medicine-wheel#195): `stage` (`specified`, `prototype`, `implementation`, `released` or `retired`, with `statedBy`, `statedAt` and `grounding`), `issues` (`owner/repo#n`) and `episodes` (`miadi-chronicle://<n>`, the episodes that develop it). An episode is meant to develop one feature, and a capability is reached through several.
 - The repository must be in the same hub. A prototype is read for its three core features; a fourth is reported as a warning.
 
 ### Relation

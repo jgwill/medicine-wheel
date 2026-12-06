@@ -159,6 +159,21 @@ describe("rows", () => {
     expect(parsed.error?.issues[0].message).toMatch(/names its repository/);
   });
 
+  it("let a feature name the episodes that develop it, its stage and its issues (jgwill/medicine-wheel#195)", () => {
+    const f = {
+      ...feature("repository:jgwill/dotagents", "musical-composition-review"),
+      episodes: ["miadi-chronicle://590"],
+      issues: ["jgwill/medicine-wheel#195"],
+      stage: { stage: "specified", statedBy: "claude-opus-5-5", statedAt: "2026-12-06T12:00:00Z", grounding: ["miadi-chronicle://590"] },
+    };
+    expect(FeatureFacetSchema.safeParse(f).success).toBe(true);
+    const badEpisode = FeatureFacetSchema.safeParse({ ...f, episodes: ["episode 590"] });
+    expect(badEpisode.success).toBe(false);
+    expect(badEpisode.error?.issues[0].message).toMatch(/miadi-chronicle/);
+    expect(FeatureFacetSchema.safeParse({ ...f, issues: ["#195"] }).success).toBe(false);
+    expect(FeatureFacetSchema.safeParse({ ...f, stage: { ...f.stage, stage: "live" } }).success).toBe(false);
+  });
+
   it("check each relation's endpoints against its name", () => {
     const rel = (from: string, type: string, to: string) => {
       const parsed = RelationRowSchema.safeParse({ from, to, type, ...attribution });
