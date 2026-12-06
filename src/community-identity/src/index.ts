@@ -20,6 +20,7 @@ export * from './episode-circle.js';
 export * from './person-circle.js';
 export * from './agent-kinship.js';
 export * from './session-reach.js';
+export * from './agent-sessions.js';
 export * from './credentials.js';
 export * from './invitations.js';
 export * from './audit.js';

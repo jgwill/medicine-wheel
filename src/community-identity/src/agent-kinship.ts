@@ -123,17 +123,54 @@ export interface SeeCirclesGrant {
 }
 
 /**
- * A grant on the service relation. One kind exists. A second is named in the
- * spec and not built: acting on the person's behalf under the agent's own
- * name. It will be another member of this union and another entry in a
- * relation's list, so no relation written today changes when it arrives.
+ * The agent may start sessions where the person may start them: in the
+ * person's own accounts, and where the person's session relations let them
+ * start (jgwill/medicine-wheel#197). It reaches nothing by itself.
  */
-export type ServiceGrant = SeeCirclesGrant;
-export const SERVICE_GRANT_KINDS = [SEE_CIRCLES] as const;
+export const START_SESSIONS = 'start_sessions' as const;
+/**
+ * The agent reaches the sessions the person reaches, at most at the grant's
+ * kind (jgwill/medicine-wheel#197). The kinds are those of `session-reach.ts`,
+ * `session_witness` (reads) and `session_full` (every act), at the scope
+ * `all`. The person's own seat is never passed on as a seat: the agent holds
+ * it at the grant's kind. One reach grant on a relation.
+ */
+export const AGENT_SESSION_CAPABILITIES = ['session_witness', 'session_full'] as const;
+export type AgentSessionCapability = (typeof AGENT_SESSION_CAPABILITIES)[number];
+/** The one scope this build gives a session grant on a service relation: everything the person reaches. */
+export const AGENT_SESSION_SCOPE = 'all' as const;
+
+export interface StartSessionsGrant {
+  kind: typeof START_SESSIONS;
+  scope: typeof AGENT_SESSION_SCOPE;
+}
+export interface ReachSessionsGrant {
+  kind: AgentSessionCapability;
+  scope: typeof AGENT_SESSION_SCOPE;
+}
+
+/**
+ * A grant on the service relation, chosen by the person served. Three kinds
+ * exist: seeing the person's circles, starting sessions, reaching sessions.
+ * Acting on the person's behalf under the agent's own name in general is
+ * named in the spec and not built (N2). Each kind is one entry in a
+ * relation's list, so a relation written before a kind existed reads the
+ * same after.
+ */
+export type ServiceGrant = SeeCirclesGrant | StartSessionsGrant | ReachSessionsGrant;
+export const SERVICE_GRANT_KINDS = [SEE_CIRCLES, START_SESSIONS, ...AGENT_SESSION_CAPABILITIES] as const;
 
 export const ServiceGrantSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal(SEE_CIRCLES), scope: z.enum(SEE_CIRCLES_SCOPES) }).strict(),
+  z.object({ kind: z.literal(START_SESSIONS), scope: z.literal(AGENT_SESSION_SCOPE) }).strict(),
+  z.object({ kind: z.literal('session_witness'), scope: z.literal(AGENT_SESSION_SCOPE) }).strict(),
+  z.object({ kind: z.literal('session_full'), scope: z.literal(AGENT_SESSION_SCOPE) }).strict(),
 ]);
+
+/** True for a grant that says what the agent reaches of the person's sessions. */
+export function isReachGrant(grant: ServiceGrant): grant is ReachSessionsGrant {
+  return (AGENT_SESSION_CAPABILITIES as readonly string[]).includes(grant.kind);
+}
 
 /** The grants this package knows, from a relation's context. A kind it does not know is left out, never guessed. */
 export function serviceGrantsOf(context: RelationContext | null | undefined): ServiceGrant[] {
@@ -166,6 +203,9 @@ export const AgentServiceSchema = z
     }
     if (new Set(grants.map((g) => g.kind)).size !== grants.length) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['grants'], message: 'one grant of each kind' });
+    }
+    if (grants.filter((g) => (AGENT_SESSION_CAPABILITIES as readonly string[]).includes(g.kind)).length > 1) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['grants'], message: 'one reach on the person\'s sessions: session_witness or session_full' });
     }
   });
 /**

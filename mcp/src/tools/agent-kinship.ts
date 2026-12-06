@@ -29,6 +29,9 @@ import {
   readKinship,
   SEE_CIRCLES,
   SEE_CIRCLES_SCOPES,
+  START_SESSIONS,
+  AGENT_SESSION_CAPABILITIES,
+  AGENT_SESSION_SCOPE,
   type KinshipEdge,
 } from "@medicine-wheel/community-identity";
 import type { RelationalNode } from "@medicine-wheel/ontology-core";
@@ -104,12 +107,12 @@ const relationProperties = {
         ...statement("the agent serves").properties,
         grants: {
           type: "array",
-          description: `What the person gives the agent, chosen by that person (said_by must be person_id). Kind ${SEE_CIRCLES}: the agent sees the talking circles the person facilitates (scope facilitated) or every circle the person sits in (scope sits_in). Seeing is not speaking`,
+          description: `What the person gives the agent, chosen by that person (said_by must be person_id). Kind ${SEE_CIRCLES}: the agent sees the talking circles the person facilitates (scope facilitated) or every circle the person sits in (scope sits_in). Seeing is not speaking. Kind ${START_SESSIONS} (scope ${AGENT_SESSION_SCOPE}): the agent starts sessions where the person may. Kind session_witness or session_full (scope ${AGENT_SESSION_SCOPE}), one of them: the agent reaches the sessions the person reaches, at most at that kind. With no session grant the agent inherits no session`,
           items: {
             type: "object",
             properties: {
-              kind: { type: "string", enum: [SEE_CIRCLES] },
-              scope: { type: "string", enum: [...SEE_CIRCLES_SCOPES] },
+              kind: { type: "string", enum: [SEE_CIRCLES, START_SESSIONS, ...AGENT_SESSION_CAPABILITIES] },
+              scope: { type: "string", enum: [...SEE_CIRCLES_SCOPES, AGENT_SESSION_SCOPE] },
             },
             required: ["kind", "scope"],
           },
