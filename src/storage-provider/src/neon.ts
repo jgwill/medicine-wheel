@@ -23,6 +23,9 @@ import type {
   NewParticipationRecord,
   ParticipationFilters,
   ParticipationRecord,
+  NewCorrectionRecord,
+  CorrectionFilters,
+  CorrectionRecord,
 } from './interface.js';
 import {
   NodeNotFoundError,
@@ -30,8 +33,11 @@ import {
   NodeHasRelationsError,
   ParticipationExistsError,
   ParticipationsUnavailableError,
+  CorrectionExistsError,
+  CorrectionsUnavailableError,
 } from './interface.js';
 import { filterAndOrderParticipations, numberParticipation } from './participation-records.js';
+import { filterAndOrderCorrections, numberCorrection } from './correction-records.js';
 import {
   mergePlanPerspectiveRecords,
   matchesPlanPerspectiveFilters,
@@ -61,6 +67,7 @@ export class NeonProvider implements StorageProvider {
   readonly name = 'neon';
   private sql: NeonQueryFunction | null = null;
   private participationsReady: Promise<void> | null = null;
+  private correctionsReady: Promise<void> | null = null;
   private ceremoniesHaveWorkKind = false;
 
   // connect() creates the tables below when they are missing. It never creates
@@ -854,6 +861,67 @@ export class NeonProvider implements StorageProvider {
 
   async listParticipations(filters: ParticipationFilters = {}): Promise<ParticipationRecord[]> {
     return filterAndOrderParticipations(await this.readParticipations(filters), filters);
+  }
+
+  // ── Corrections (jgwill/medicine-wheel#200) ──
+  // Created on first use, as participations are. The id is the primary key, so
+  // a correction is never replaced.
+
+  private ensureCorrectionsTable(): Promise<void> {
+    if (!this.correctionsReady) {
+      this.correctionsReady = (async () => {
+        await this.db`
+          CREATE TABLE IF NOT EXISTS corrections (
+            id TEXT PRIMARY KEY,
+            payload JSONB NOT NULL,
+            kind TEXT NOT NULL,
+            target_id TEXT NOT NULL,
+            by_id TEXT NOT NULL,
+            at TEXT NOT NULL,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+          )
+        `;
+        await this.db`CREATE INDEX IF NOT EXISTS idx_corrections_target ON corrections(kind, target_id)`;
+      })().catch((error: unknown) => {
+        this.correctionsReady = null;
+        const message = error instanceof Error ? error.message : String(error);
+        throw new CorrectionsUnavailableError('neon', `the corrections table could not be created (${message})`);
+      });
+    }
+    return this.correctionsReady;
+  }
+
+  private async readCorrections(filters: CorrectionFilters): Promise<CorrectionRecord[]> {
+    await this.ensureCorrectionsTable();
+    const rows = filters.kind !== undefined && filters.target_id !== undefined
+      ? await this.db`SELECT payload FROM corrections WHERE kind = ${filters.kind} AND target_id = ${filters.target_id}`
+      : filters.kind !== undefined
+        ? await this.db`SELECT payload FROM corrections WHERE kind = ${filters.kind}`
+        : await this.db`SELECT payload FROM corrections`;
+    return rows
+      .map((row) => parseJsonValue<CorrectionRecord | null>(row.payload, null))
+      .filter((record): record is CorrectionRecord => record !== null);
+  }
+
+  async appendCorrection(record: NewCorrectionRecord): Promise<CorrectionRecord> {
+    // Two writers that take the same next number for a record collide on the
+    // primary key, and the second one numbers again.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const stored = numberCorrection(record, await this.readCorrections({ kind: record.kind, target_id: record.target_id }));
+      const rows = await this.db`
+        INSERT INTO corrections (id, payload, kind, target_id, by_id, at)
+        VALUES (${stored.id}, ${JSON.stringify(stored)}, ${stored.kind}, ${stored.target_id}, ${stored.by}, ${stored.at})
+        ON CONFLICT (id) DO NOTHING
+        RETURNING id
+      `;
+      if (rows.length > 0) return stored;
+      if (record.id) throw new CorrectionExistsError(record.id);
+    }
+    throw new Error(`Could not number a correction of ${record.kind} ${record.target_id}: five concurrent writes took the next number.`);
+  }
+
+  async listCorrections(filters: CorrectionFilters = {}): Promise<CorrectionRecord[]> {
+    return filterAndOrderCorrections(await this.readCorrections(filters), filters);
   }
 
   private async ensureMemoryConversationsTable(): Promise<void> {

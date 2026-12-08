@@ -22,6 +22,9 @@ import type {
   NewParticipationRecord,
   ParticipationFilters,
   ParticipationRecord,
+  NewCorrectionRecord,
+  CorrectionFilters,
+  CorrectionRecord,
 } from './interface.js';
 import {
   NodeNotFoundError,
@@ -44,6 +47,7 @@ import {
 import { filterInquiryWeaves } from './inquiry-weaves.js';
 import { filterAndOrderDiaryEntries } from './diary-records.js';
 import { filterAndOrderParticipations, numberParticipation } from './participation-records.js';
+import { filterAndOrderCorrections, numberCorrection } from './correction-records.js';
 import { matchesCeremonyEventFilters } from './ceremony-events.js';
 import {
   mergeCaptureRecords,
@@ -102,6 +106,7 @@ export class JsonlProvider implements StorageProvider {
   private readonly capturesFile: string;
   private readonly memoryConversationsFile: string;
   private readonly participationsFile: string;
+  private readonly correctionsFile: string;
 
   constructor(dataDir?: string) {
     this.dataDir = path.resolve(dataDir ?? resolveProjectDataDir());
@@ -115,6 +120,7 @@ export class JsonlProvider implements StorageProvider {
     this.capturesFile = path.join(this.dataDir, 'captures.jsonl');
     this.memoryConversationsFile = path.join(this.dataDir, 'memory-conversations.jsonl');
     this.participationsFile = path.join(this.dataDir, 'participations.jsonl');
+    this.correctionsFile = path.join(this.dataDir, 'corrections.jsonl');
   }
 
   async connect(): Promise<void> {
@@ -528,6 +534,22 @@ export class JsonlProvider implements StorageProvider {
 
   async listParticipations(filters: ParticipationFilters = {}): Promise<ParticipationRecord[]> {
     return filterAndOrderParticipations(readJsonl<ParticipationRecord>(this.participationsFile), filters);
+  }
+
+  // ── Corrections (jgwill/medicine-wheel#200) ──
+  // corrections.jsonl is append-only, as participations.jsonl is: a correction
+  // is one new line, and no line is ever rewritten.
+
+  async appendCorrection(record: NewCorrectionRecord): Promise<CorrectionRecord> {
+    return withWriteLock(this.correctionsFile, () => {
+      const stored = numberCorrection(record, readJsonl<CorrectionRecord>(this.correctionsFile));
+      appendJsonl(this.correctionsFile, stored);
+      return stored;
+    });
+  }
+
+  async listCorrections(filters: CorrectionFilters = {}): Promise<CorrectionRecord[]> {
+    return filterAndOrderCorrections(readJsonl<CorrectionRecord>(this.correctionsFile), filters);
   }
 
   private async upsertById<T extends { id: string }>(filePath: string, item: T): Promise<void> {

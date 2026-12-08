@@ -15,6 +15,9 @@ import type {
   RelationContext,
   CeremonyLog as OntologyCeremonyLog,
   Participation,
+  Correction,
+  CorrectableKind,
+  CorrectionAction,
 } from '@medicine-wheel/ontology-core';
 
 // ── Domain Types ──
@@ -422,6 +425,41 @@ export class ParticipationsUnavailableError extends Error {
   }
 }
 
+// ── Corrections (jgwill/medicine-wheel#200) ──
+// A correction repairs a record beside it: who, when, why, and what changed.
+// The record and its rules live in ontology-core (`Correction`). Every
+// provider keeps corrections append-only, like participations.
+
+export type CorrectionRecord = Correction;
+
+/** A correction as the door hands it to the store. The store numbers it when `id` is absent. */
+export type NewCorrectionRecord = Omit<Correction, 'id'> & { id?: string };
+
+export interface CorrectionFilters {
+  kind?: CorrectableKind;
+  target_id?: string;
+  by?: string;
+  action?: CorrectionAction;
+}
+
+/** Writing a correction whose id is already stored. The first record stays. */
+export class CorrectionExistsError extends Error {
+  readonly code = 'CORRECTION_EXISTS';
+  constructor(readonly correctionId: string) {
+    super(`${correctionId} is stored, and a correction is never rewritten. A further change is a further correction.`);
+    this.name = 'CorrectionExistsError';
+  }
+}
+
+/** A provider that cannot store corrections says so, and why. */
+export class CorrectionsUnavailableError extends Error {
+  readonly code = 'CORRECTIONS_UNAVAILABLE';
+  constructor(readonly provider: string, readonly reason: string) {
+    super(`The ${provider} provider cannot store corrections: ${reason}`);
+    this.name = 'CorrectionsUnavailableError';
+  }
+}
+
 // ── Provider Interface ──
 
 export interface StorageProvider {
@@ -526,6 +564,14 @@ export interface StorageProvider {
   getParticipation?(id: string): Promise<ParticipationRecord | null>;
   /** Oldest first. */
   listParticipations?(filters?: ParticipationFilters): Promise<ParticipationRecord[]>;
+
+  // Corrections (jgwill/medicine-wheel#200). Append-only. Optional, as
+  // participations are: `correctionStore()` answers for a provider without
+  // them with CorrectionsUnavailableError.
+  /** Numbers the record when it has no id. Throws CorrectionExistsError for an id already stored. */
+  appendCorrection?(record: NewCorrectionRecord): Promise<CorrectionRecord>;
+  /** Oldest first. */
+  listCorrections?(filters?: CorrectionFilters): Promise<CorrectionRecord[]>;
 }
 
 export type ProviderType = 'jsonl' | 'neon' | 'redis' | 'auto';

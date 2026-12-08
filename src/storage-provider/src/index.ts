@@ -48,6 +48,9 @@ export type {
   ParticipationRecord,
   NewParticipationRecord,
   ParticipationFilters,
+  CorrectionRecord,
+  NewCorrectionRecord,
+  CorrectionFilters,
 } from './interface.js';
 
 // Capture vocabulary as values — checkable from plain JavaScript
@@ -60,6 +63,8 @@ export {
   NodeHasRelationsError,
   ParticipationExistsError,
   ParticipationsUnavailableError,
+  CorrectionExistsError,
+  CorrectionsUnavailableError,
 } from './interface.js';
 
 // Participation numbering, filters and ordering (shared across providers), and
@@ -70,7 +75,16 @@ export {
   numberParticipation,
   participationStore,
 } from './participation-records.js';
-export type { ParticipationStore } from './participation-records.js';
+export type { ParticipationStore, ReadParticipation, ParticipationReadOptions } from './participation-records.js';
+
+// Correction numbering, filters and ordering, and the operations of a provider (#200)
+export {
+  matchesCorrectionFilters,
+  filterAndOrderCorrections,
+  numberCorrection,
+  correctionStore,
+} from './correction-records.js';
+export type { CorrectionStore } from './correction-records.js';
 
 // Plan Perspective merge/filter semantics (shared across providers)
 export {

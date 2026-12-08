@@ -18,6 +18,11 @@ import { NewParticipationSchema } from "@medicine-wheel/ontology-core";
  *
  * Reads: `?ceremony_id=` for the sessions of a ceremony, `?session_id=` for the
  * ceremonies of a session, `?id=` for one participation. One of them is required.
+ *
+ * Corrections (#200): every participation reads corrected, and one that has
+ * corrections carries `correction: { count, last_at, last_by, retracted }`.
+ * Lists leave out a retracted participation unless `include_retracted=1`; a
+ * read by `id` returns it, marked. Its history is at /api/corrections.
  */
 
 function failure(error: unknown) {
@@ -51,8 +56,9 @@ export async function GET(request: Request) {
       );
     }
 
+    const includeRetracted = Boolean(filters.id) || ["1", "true"].includes(searchParams.get("include_retracted") ?? "");
     const participations = participationStore(await createProvider());
-    const matchedRecords = await participations.list(filters);
+    const matchedRecords = await participations.list(filters, { include_retracted: includeRetracted });
     const page = limit !== null && matchedRecords.length > limit ? matchedRecords.slice(0, limit) : matchedRecords;
     return NextResponse.json({
       participations: page,
@@ -100,6 +106,12 @@ export async function POST(request: Request) {
         return NextResponse.json(
           { error: `Cannot move from a participation that does not exist: ${input.moved_from}` },
           { status: 404 },
+        );
+      }
+      if (from.correction?.retracted) {
+        return NextResponse.json(
+          { error: `${input.moved_from} is retracted, and a move names a participation that stands`, history: `/api/corrections?kind=participation&target_id=${encodeURIComponent(input.moved_from)}` },
+          { status: 409 },
         );
       }
       if (from.session.session_id !== input.session.session_id) {
