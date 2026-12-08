@@ -236,6 +236,11 @@ export const BeatOriginSchema = z.object({
   method: z.string().optional(),
 });
 
+/** A participation id, `<ceremony_id>/p<n>` (0.30.0, #202). */
+export const ParticipationIdSchema = z
+  .string()
+  .refine((id) => parseParticipationId(id) !== null, 'A participation id is <ceremony_id>/p<n>');
+
 export const NarrativeBeatSchema = z.object({
   id: z.string(),
   direction: DirectionNameSchema,
@@ -253,6 +258,7 @@ export const NarrativeBeatSchema = z.object({
   origin: BeatOriginSchema.optional(),
   speaker: z.string().optional(),
   witnesses: z.array(z.string()).optional(),
+  participation_id: ParticipationIdSchema.optional(),
 });
 
 // ── Cycle Schemas ───────────────────────────────────────────────────────────

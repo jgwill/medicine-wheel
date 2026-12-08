@@ -19,6 +19,9 @@ export function matchesDiaryEntryFilters(
   if (filters.participant !== undefined && record.participant !== filters.participant) {
     return false;
   }
+  if (filters.participation_id !== undefined && record.participation_id !== filters.participation_id) {
+    return false;
+  }
   if (filters.phase !== undefined && record.phase !== filters.phase) {
     return false;
   }

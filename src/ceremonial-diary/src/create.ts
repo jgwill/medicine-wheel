@@ -30,6 +30,8 @@ export interface CreateDiaryEntryInput {
    * without one remain fully valid.
    */
   chronicle?: string;
+  /** The participation that writes it, `<ceremony_id>/p<n>` (0.30.0, #202). */
+  participation_id?: string;
   /** Override the generated id (rarely needed; upsert is by id). */
   id?: string;
   /** Override the timestamp (defaults to now). */
@@ -62,6 +64,7 @@ export async function createDiaryEntry(
     metadata: input.metadata ?? {},
     ...(input.agent !== undefined ? { agent: input.agent } : {}),
     ...(input.chronicle !== undefined ? { chronicle: input.chronicle } : {}),
+    ...(input.participation_id !== undefined ? { participation_id: input.participation_id } : {}),
   };
 
   return store.registerDiaryEntry(record);

@@ -256,6 +256,7 @@ export {
   CeremonyGuidanceSchema,
   CeremonyLogSchema,
   NarrativeBeatSchema,
+  ParticipationIdSchema,
   BeatOriginSchema,
   MedicineWheelCycleSchema,
   ActionStepStatusSchema,

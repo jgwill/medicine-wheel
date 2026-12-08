@@ -177,6 +177,11 @@ export function createBeat(
     origin: data.origin ?? existing?.origin ?? { producer: 'rest' },
     ...(data.speaker !== undefined ? { speaker: data.speaker } : {}),
     ...(data.witnesses !== undefined ? { witnesses: data.witnesses } : {}),
+    // Like `origin`, the participation that wrote a turn is provenance: an
+    // update that does not name one keeps the one the turn was written with.
+    ...((data.participation_id ?? existing?.participation_id) !== undefined
+      ? { participation_id: data.participation_id ?? existing?.participation_id }
+      : {}),
   };
 
   // `strictAct` turns an act that contradicts the direction into an error
