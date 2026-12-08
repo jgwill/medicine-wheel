@@ -42,11 +42,14 @@ export const AUDIT_ACTIONS = [
   'turn.witnessed',
   'diary.written',
   'config.updated',
+  // A record corrected, retracted or restored through POST /api/corrections
+  // (#200). The metadata says which: { action, kind, target_id, correction_id }.
+  'record.corrected',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-export type AuditEntityType = 'person' | 'token' | 'circle' | 'invitation' | 'ceremony' | 'beat' | 'diary' | 'config';
+export type AuditEntityType = 'person' | 'token' | 'circle' | 'invitation' | 'ceremony' | 'beat' | 'diary' | 'config' | 'participation' | 'node' | 'edge';
 
 export interface AuditRecord {
   id: string;

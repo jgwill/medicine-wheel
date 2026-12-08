@@ -5,8 +5,10 @@
  * are written: `<ceremony_id>/p1`, `/p2`, and so on.
  */
 
-import { parseParticipationId, participationId } from '@medicine-wheel/ontology-core';
+import { foldCorrections, parseParticipationId, participationId } from '@medicine-wheel/ontology-core';
+import type { CorrectionSummary } from '@medicine-wheel/ontology-core';
 import type {
+  CorrectionRecord,
   NewParticipationRecord,
   ParticipationFilters,
   ParticipationRecord,
@@ -59,28 +61,70 @@ export function numberParticipation(
   return { ...record, id: participationId(record.ceremony_id, highest + 1) };
 }
 
+/** A participation as a reader sees it: corrected, with what corrected it (#200). */
+export type ReadParticipation = ParticipationRecord & { correction?: CorrectionSummary };
+
+export interface ParticipationReadOptions {
+  /** Keep retracted participations in the list, marked `correction.retracted`. */
+  include_retracted?: boolean;
+}
+
 /** The participation operations of a provider. */
 export interface ParticipationStore {
   append(record: NewParticipationRecord): Promise<ParticipationRecord>;
-  get(id: string): Promise<ParticipationRecord | null>;
-  list(filters?: ParticipationFilters): Promise<ParticipationRecord[]>;
+  /** As corrected. A retracted participation is returned too, marked `correction.retracted`, so a link to it resolves. */
+  get(id: string): Promise<ReadParticipation | null>;
+  /** As corrected, oldest first. Retracted participations are left out unless `include_retracted`. */
+  list(filters?: ParticipationFilters, options?: ParticipationReadOptions): Promise<ReadParticipation[]>;
+  /** The line as it was written, before any correction. */
+  stored(id: string): Promise<ParticipationRecord | null>;
 }
 
 /**
  * A provider's participation operations, or ParticipationsUnavailableError
  * naming the provider when it does not implement them.
+ *
+ * The store never rewrites a participation. Its corrections (#200) are kept
+ * beside it and folded over it here, on every read, so every reader gets the
+ * corrected record. A provider without corrections reads the lines as written.
  */
 export function participationStore(store: StorageProvider): ParticipationStore {
-  const { appendParticipation, getParticipation, listParticipations } = store;
+  const { appendParticipation, getParticipation, listParticipations, listCorrections } = store;
   if (!appendParticipation || !getParticipation || !listParticipations) {
     throw new ParticipationsUnavailableError(
       store.name,
       'it does not implement appendParticipation, getParticipation and listParticipations',
     );
   }
+
+  async function fold(
+    records: ParticipationRecord[],
+    targetId?: string,
+  ): Promise<Array<{ record: ReadParticipation; retracted: boolean }>> {
+    if (!listCorrections || records.length === 0) return records.map((record) => ({ record, retracted: false }));
+    const corrections = await listCorrections.call(store, { kind: 'participation', ...(targetId ? { target_id: targetId } : {}) });
+    const byTarget = new Map<string, CorrectionRecord[]>();
+    for (const correction of corrections) {
+      byTarget.set(correction.target_id, [...(byTarget.get(correction.target_id) ?? []), correction]);
+    }
+    return records.map((stored) => {
+      const folded = foldCorrections(stored as unknown as Record<string, unknown>, byTarget.get(stored.id) ?? []);
+      const record = folded.record as unknown as ParticipationRecord;
+      return { record: folded.summary ? { ...record, correction: folded.summary } : record, retracted: folded.retracted };
+    });
+  }
+
   return {
     append: (record) => appendParticipation.call(store, record),
-    get: (id) => getParticipation.call(store, id),
-    list: (filters) => listParticipations.call(store, filters),
+    get: async (id) => {
+      const stored = await getParticipation.call(store, id);
+      return stored ? (await fold([stored], id))[0].record : null;
+    },
+    list: async (filters = {}, options = {}) => {
+      const folded = await fold(await listParticipations.call(store, filters));
+      const kept = folded.filter((entry) => options.include_retracted || !entry.retracted).map((entry) => entry.record);
+      return filterAndOrderParticipations(kept, filters) as ReadParticipation[];
+    },
+    stored: (id) => getParticipation.call(store, id),
   };
 }

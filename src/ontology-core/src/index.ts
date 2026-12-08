@@ -117,6 +117,39 @@ export {
 export type { VocabularyDocument, VocabularyName } from './vocabularies';
 export { VOCABULARY_NAMES, vocabularyDocuments } from './vocabularies';
 
+// ── Corrections (#200): a record repaired beside the original ───────────────
+export type {
+  Correction,
+  CorrectionAction,
+  CorrectableKind,
+  CorrectionStanding,
+  CorrectionPolicy,
+  CorrectionRequest,
+  CorrectorSeat,
+  StandingAnswer,
+  CorrectionSummary,
+} from './corrections';
+export {
+  CORRECTION_ACTIONS,
+  CORRECTABLE_KINDS,
+  CORRECTION_POLICIES,
+  DIARY_PHASES,
+  DIARY_ENTRY_TYPES,
+  CorrectionRequestSchema,
+  isCorrectableKind,
+  replacementProblems,
+  applyReplacement,
+  fieldsBefore,
+  changesNothing,
+  correctionStanding,
+  correctionId,
+  correctionNumber,
+  edgeTargetId,
+  parseEdgeTargetId,
+  foldCorrections,
+  orderCorrections,
+} from './corrections';
+
 // ── Media Plan (a plan for a piece of media, kept before anything renders) ──
 export type { MediaPlanMetadata, MediaPlanState } from './media-plan';
 export {

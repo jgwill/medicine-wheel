@@ -45,6 +45,27 @@ keeps compiling. `participationStore()` throws `ParticipationsUnavailableError`
 naming the provider and the reason when it has none, and an id already stored
 throws `ParticipationExistsError`.
 
+## Corrections (#200)
+
+A correction repairs a record beside it (ontology-core's `Correction`): the
+jsonl provider keeps them in `corrections.jsonl`, the neon provider in a
+`corrections` table it creates on first use. Both are append-only. A
+correction is numbered per record, `<kind>:<target_id>/c<n>`.
+
+`participationStore()` folds a participation's corrections over it on every
+read: `get(id)` and `list(filters)` return the corrected record with
+`correction: { count, last_at, last_by, retracted }`, `list` leaves retracted
+participations out unless `{ include_retracted: true }`, and `stored(id)` returns
+the line as written. The rules (who may correct what) are in ontology-core; the
+wheel's door applies them (`POST /api/corrections`, rispecs/record-corrections.spec.md).
+
+```ts
+import { correctionStore } from '@medicine-wheel/storage-provider';
+
+const corrections = correctionStore(await createProvider());
+await corrections.list({ kind: 'participation', target_id: 'cer/p1' });  // oldest first
+```
+
 **On Postgres, a ceremony's `work_kind` needs `scripts/006-ceremonies-work-kind.sql`.**
 Until it has run, a ceremony that names a kind of work is refused with that
 instruction and nothing is written. A ceremony that names none is written as before.
