@@ -4,7 +4,7 @@
 > The writer of a record can fix their own. Every fix is a correction kept beside the record it
 > corrects, with who made it, when and why, and the original stays readable.
 
-**Version:** 0.1.0, on branch `feat/200-record-corrections-261208`, not released
+**Version:** 0.1.1, on branch `feat/200-record-corrections-261208`, built there, not released. 0.1.1 corrects D3, D8, D10 and the quality criteria against what was built
 **Package boundary:** `@medicine-wheel/ontology-core` (the record and its rules), `@medicine-wheel/storage-provider` (the store, JSONL and Neon), `@medicine-wheel/community-identity` (the audit action), `@medicine-wheel/app` (the API), `@medicine-wheel/client`, `@medicine-wheel/mcp`
 **Document ID:** rispec-record-corrections-v1
 **Last Updated:** 2026-12-08
@@ -57,8 +57,8 @@ known id.
 
 | kind | file | change today | remove today | history kept |
 |---|---|---|---|---|
-| node | `nodes.jsonl` | `PATCH /api/nodes/{id}` → `updateNode`, rewrites the line | `DELETE`, refused while edges hold it | event `node.updated` (no values), git snapshot |
-| edge | `edges.jsonl` | `PATCH /api/edges` → `updateEdge`; `POST` replaces the edge with the same identity | `DELETE /api/edges` | event `relation.*` (no values) |
+| node | `nodes.jsonl` | `PATCH /api/nodes/{id}` → `updateNode`, rewrites the line | `DELETE`, refused while edges hold it | event `node.amended` (names the changed fields, not their values), git snapshot |
+| edge | `edges.jsonl` | `PATCH /api/edges` → `updateEdge`; `POST` replaces the edge with the same identity | `DELETE /api/edges` | event `relation.amended` (no values) |
 | ceremony † | `ceremonies.jsonl` | `POST /api/ceremonies` with a known `id` replaces the whole record (`upsertById`; event `ceremony.amended`) | `DELETE /api/ceremonies/{id}`, refused while a closing, a turn or a diary entry names it | event, no values |
 | diary entry † | `diary-entries.jsonl` | `POST /api/diary` with a known `id` replaces it (event `diary.amended`) | `DELETE /api/diary/{id}` | event, no values |
 | participation | `participations.jsonl` | none: append only, a move is a new record | none | the line itself |
@@ -118,8 +118,9 @@ for every kind. Only its application differs.
   corrections over it, in order. This is the rule participations already keep: a move is a new record, and
   the first one stays.
 - **Kinds the provider already rewrites (node, edge, ceremony, diary entry).** The correction is applied
-  through the provider's own update or removal, and the correction keeps `before`. All existing reads,
-  filters, counts, indexes, MCP tools and the Honcho projection then see the corrected record with no change.
+  through the provider's own write or removal, and the correction keeps `before`. All existing reads,
+  filters, counts and MCP tools then see the corrected record with no change. (Honcho is fed when a
+  record is written through its own door, so a corrected diary entry is not projected again: see Not built.)
 
 Mia's comment weighed "an edit with history" and set it aside because it breaks the append-only reading the
 provider and the git snapshot rely on. For these four kinds, that reading does not exist today: their lines
@@ -199,9 +200,9 @@ names it.
 - Node, edge, ceremony and diary reads return the stored record, which is already corrected (D3).
 - `GET /api/corrections?kind=&target_id=` returns `{ original, current, retracted, corrections }`, oldest
   correction first. For a participation, `original` is the stored line. For a rewritten kind, it is the
-  `before` of the first correction (the stored record when there are none), completed by the fields that
-  correction did not touch. `GET /api/corrections` with only `kind`, or with `by`, lists corrections, newest
-  first.
+  current record with each correction undone, newest first. A change that another door made is not a
+  correction, so it is not undone. `GET /api/corrections` with only `kind`, `by` or `action` lists
+  corrections, newest first.
 
 **D9. The audit.** `community-identity` gains the audit action `record.corrected`, as Mia's comment asks,
 and the entity types `participation`, `node` and `edge`. The consumer (Miadi) logs one entry per correction,
@@ -209,8 +210,9 @@ with `{ action, kind, target_id, correction_id }` in its metadata. The wheel kee
 so the history does not depend on the consumer's audit.
 
 **D10. Events.** A correction applied through the provider records the event the ordinary write records:
-`node.updated`, `node.removed`, `relation.*`, `ceremony.amended`, `ceremony.removed`, `diary.amended`,
-`diary.removed`, and their counterparts on restore. No event is added to the catalog. Participations record
+the node family's `*.amended` and `*.removed` (`node.`, `circle.`, …), `relation.amended`,
+`relation.removed`, `ceremony.amended`, `ceremony.removed`, `diary.amended`, `diary.removed`, and on
+restore the event of a first write (`*.created`, `relation.made`, `ceremony.opened`, `diary.written`). No event is added to the catalog. Participations record
 no event today, so a correction of a participation records none either. Giving participations and
 corrections their own events is a catalog change (version 0.4.0) for a later issue.
 
@@ -260,6 +262,17 @@ an administrator writes a record in another person's name, nothing names the adm
 **Q5.** Participation rule 1 (a session has a participation from its start) is not enforced on retraction,
 just as it is not enforced on writing.
 
+## Not built
+
+- The admin door in jgwill/Miadi (issue #200, last action step): it authenticates, sends the caller as `by`,
+  and logs `record.corrected` in its audit.
+- Turns (beats), captures, inquiry weaves, plan perspectives, charts and cycles (D5).
+- Events for participations and for corrections (D10).
+- A corrected or restored diary entry is not projected to Honcho again, and a participation index kept
+  elsewhere (`@medicine-wheel/data-store`'s `indexParticipation`) is not told of a correction.
+- Single-record reads of nodes, edges, ceremonies and diary entries do not say that a record has
+  corrections. Its history is at `GET /api/corrections`.
+
 ## Findings outside this spec
 
 **F1.** `DELETE /api/ceremonies/{id}` counts closings, turns and diary entries as holders, but not
@@ -276,17 +289,19 @@ participations naming nothing. The retraction in D5 counts them. The `DELETE` ro
 - `GET /api/corrections` returns the original, each correction in order, and the current record, for every
   kind in D5.
 - Each refusal in D6 and D11 has a test that shows its status and its reason.
-- JSONL and Neon keep the same correction records. Neon is tested at the SQL boundary, as participations are.
+- JSONL and Neon keep the same correction records. The repository has no Neon database in its tests, so the
+  Neon provider is tested against a stand-in for its query function: numbering, no replacement, filters.
 - No change to `participations.jsonl`'s append-only contract, the `NodeType` union, or the event catalog.
 
 ## Implementation Evidence Appendix
 
 Phase 2 of jgwill/medicine-wheel#200, on the branch named above. The paths are the parity evidence:
 
-- `src/ontology-core/src/corrections.ts`: kinds, fields, voice and words, identity, the fold, the standing rule
-- `src/storage-provider/src/correction-records.ts`, `jsonl.ts`, `neon.ts`: `appendCorrection`, `listCorrections`, `correctionStore()`; participations folded in `participationStore()`
-- `src/community-identity/src/audit.ts`: `record.corrected`
-- `app/api/corrections/route.ts`, `app/api/participations/route.ts`, `lib/corrections.ts`
-- `src/client/src/index.ts`: `wheel.corrections`
-- `mcp/src/tools/corrections.ts`
-- `tests/corrections-*.test.ts`
+- `src/ontology-core/src/corrections.ts`: kinds, fields, identity, voice and words (`CORRECTION_POLICIES`), `CorrectionRequestSchema`, `replacementProblems`, `correctionStanding`, `foldCorrections`, edge target ids
+- `src/storage-provider/src/correction-records.ts`, `jsonl.ts`, `neon.ts`, `interface.ts`: `appendCorrection`, `listCorrections`, `correctionStore()`, `CorrectionExistsError`, `CorrectionsUnavailableError`
+- `src/storage-provider/src/participation-records.ts`: `participationStore()` folds corrections, `include_retracted`, `stored()`
+- `src/community-identity/src/audit.ts`: `record.corrected`; entity types `participation`, `node`, `edge`
+- `lib/corrections.ts`, `app/api/corrections/route.ts`, `app/api/participations/route.ts`
+- `src/client/src/index.ts`: `wheel.corrections.create`, `.history`, `.list`
+- `mcp/src/tools/corrections.ts`: `correct_record`, `read_record_history`
+- `tests/corrections-door.test.ts` (8), `tests/corrections-rules.test.ts` (6), `mcp/tests/correction-tools.test.ts` (4)

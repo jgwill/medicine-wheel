@@ -118,6 +118,19 @@ TypeScript: `vocabularies/ceremony-forms.json`, `work-kinds.json`,
 them from the TypeScript source with the package's version, and a test fails when
 a copy differs from it.
 
+### Corrections (#200)
+
+A `Correction` repairs a record that should not have been written as it was:
+`replace` sets named fields, `retract` withdraws the record, `restore` undoes a
+retraction. It names who made it (`by`), on which standing (`admin` or
+`writer`), why (`reason`) and, optionally, the ruling it follows (`ruling_ref`).
+`CORRECTION_POLICIES` says, per kind (participation, diary, node, edge,
+ceremony), which fields a correction sets, which name the record and are never
+replaced, whose voice the record carries and which fields are that voice's
+words. `correctionStanding()` answers who may make a correction, and
+`foldCorrections()` reads a record with its corrections applied. Spec:
+`rispecs/record-corrections.spec.md`.
+
 ### Design systems and drawings
 
 `DESIGN_ENTITY_BINDING` places both `system` and `diagram` on `knowledge`

@@ -26,6 +26,7 @@ import { infrastructureTools } from "./tools/infrastructure.js";
 import { honchoTools } from "./tools/honcho.js";
 import { memoryTools } from "./tools/memory.js";
 import { agentKinshipTools } from "./tools/agent-kinship.js";
+import { correctionTools } from "./tools/corrections.js";
 
 // Orientation first: list order is scan order, and the routing question
 // belongs before the instruments it routes to.
@@ -48,6 +49,7 @@ export const allTools: Tool[] = [
   ...planPerspectiveTools,
   ...infrastructureTools,
   ...agentKinshipTools,
+  ...correctionTools,
   ...memoryTools,
   ...honchoTools,
 ];

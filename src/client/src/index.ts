@@ -31,6 +31,11 @@ import type {
   RelationGrant,
   RelationState,
   Participation,
+  Correction,
+  CorrectableKind,
+  CorrectionAction,
+  CorrectionRequest,
+  CorrectionSummary,
 } from '@medicine-wheel/ontology-core';
 import type { DiaryEntryRecord } from '@medicine-wheel/storage-provider';
 import type {
@@ -47,7 +52,7 @@ import type {
   SearchInput,
 } from '@medicine-wheel/memory';
 
-export type { CeremonyLog, CeremonyType, DirectionName, NarrativeBeat, NodeType, RelationalEdge, RelationalNode, RelationContext, RelationGrant, RelationState, DiaryEntryRecord, Participation };
+export type { CeremonyLog, CeremonyType, DirectionName, NarrativeBeat, NodeType, RelationalEdge, RelationalNode, RelationContext, RelationGrant, RelationState, DiaryEntryRecord, Participation, Correction, CorrectableKind, CorrectionAction, CorrectionRequest, CorrectionSummary };
 
 // ── errors ──────────────────────────────────────────────────────────────────
 
@@ -299,6 +304,34 @@ export interface ListParticipationsOptions {
 /** The wheel numbers the participation (`<ceremony_id>/p<n>`) and sets `joined_at` to now when absent. */
 export type NewParticipation = Omit<Participation, 'id' | 'joined_at'> & { id?: string; joined_at?: string };
 
+/** A participation as the wheel reads it: corrected, with what corrected it (#200). */
+export type ReadParticipation = Participation & { correction?: CorrectionSummary };
+
+/** What a correction did, and the record as it reads after it. */
+export interface CorrectionResult {
+  correction: Correction;
+  /** Null when the record stands retracted and its kind is removed on retraction. */
+  current: Record<string, unknown> | null;
+  retracted: boolean;
+}
+
+/** A record's history: the original, each correction oldest first, and the record now. */
+export interface CorrectionHistory {
+  kind: CorrectableKind;
+  target_id: string;
+  original: Record<string, unknown> | null;
+  current: Record<string, unknown> | null;
+  retracted: boolean;
+  corrections: Correction[];
+}
+
+export interface ListCorrectionsOptions {
+  kind?: CorrectableKind;
+  by?: string;
+  action?: CorrectionAction;
+  limit?: Limit;
+}
+
 // ── episodes ────────────────────────────────────────────────────────────────
 
 /** What the wheel holds for one chronicle episode. */
@@ -394,9 +427,21 @@ export interface MedicineWheelClient {
   /** A session's participations in ceremonies (0.28.0, jgwill/medicine-wheel#198). Append-only: a move is a new participation. */
   participations: {
     /** Name `ceremony_id` or `session_id`. */
-    list(opts: ListParticipationsOptions): Promise<Paged<Participation>>;
-    get(id: string): Promise<Participation | null>;
+    list(opts: ListParticipationsOptions & { include_retracted?: boolean }): Promise<Paged<ReadParticipation>>;
+    get(id: string): Promise<ReadParticipation | null>;
     create(input: NewParticipation): Promise<Participation>;
+  };
+  /**
+   * Corrections (jgwill/medicine-wheel#200): an administrator, or a record's
+   * writer, corrects, retracts or restores a record. The correction is kept
+   * beside the record with who, when and why. The wheel checks the standing of
+   * `by`; proving that the caller is `by` is the caller's door's work.
+   */
+  corrections: {
+    create(input: CorrectionRequest): Promise<CorrectionResult>;
+    history(kind: CorrectableKind, targetId: string): Promise<CorrectionHistory | null>;
+    /** Newest first. */
+    list(opts?: ListCorrectionsOptions): Promise<Paged<Correction>>;
   };
   /**
    * The wheel's memory (0.16.0, jgwill/medicine-wheel#149). The wheel confines
@@ -703,12 +748,12 @@ export function createMedicineWheelClient(options: ClientOptions | string): Medi
 
     participations: {
       async list(o) {
-        const res = await call(`/api/participations${query({ ceremony_id: o.ceremony_id, session_id: o.session_id, limit: limitParam(o.limit) })}`);
-        return pageFrom<Participation>(await json(res, 'refused the participation list'), 'participations');
+        const res = await call(`/api/participations${query({ ceremony_id: o.ceremony_id, session_id: o.session_id, include_retracted: o.include_retracted ? '1' : undefined, limit: limitParam(o.limit) })}`);
+        return pageFrom<ReadParticipation>(await json(res, 'refused the participation list'), 'participations');
       },
       async get(id) {
         const res = await call(`/api/participations${query({ id })}`);
-        const body = await json<{ participations?: Participation[] }>(res, 'refused the participation read');
+        const body = await json<{ participations?: ReadParticipation[] }>(res, 'refused the participation read');
         return body?.participations?.[0] ?? null;
       },
       async create(input) {
@@ -716,6 +761,24 @@ export function createMedicineWheelClient(options: ClientOptions | string): Medi
         const body = await json<{ participation?: Participation }>(res, 'refused the participation');
         if (!body?.participation?.id) throw new MedicineWheelClientError('wheel returned no participation', 502, res.url);
         return body.participation;
+      },
+    },
+
+    corrections: {
+      async create(input) {
+        const res = await call('/api/corrections', { method: 'POST', body: JSON.stringify(input) });
+        const body = await json<Partial<CorrectionResult>>(res, 'refused the correction');
+        if (!body?.correction?.id) throw new MedicineWheelClientError('wheel returned no correction', 502, res.url);
+        return { correction: body.correction, current: body.current ?? null, retracted: Boolean(body.retracted) };
+      },
+      async history(kind, targetId) {
+        const res = await call(`/api/corrections${query({ kind, target_id: targetId })}`);
+        if (res.status === 404) return null;
+        return json<CorrectionHistory>(res, 'refused the correction history');
+      },
+      async list(o = {}) {
+        const res = await call(`/api/corrections${query({ kind: o.kind, by: o.by, action: o.action, limit: limitParam(o.limit) })}`);
+        return pageFrom<Correction>(await json(res, 'refused the correction list'), 'corrections');
       },
     },
 
