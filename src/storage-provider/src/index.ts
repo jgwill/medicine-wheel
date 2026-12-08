@@ -45,6 +45,9 @@ export type {
   ProviderType,
   NodePatch,
   EdgePatch,
+  ParticipationRecord,
+  NewParticipationRecord,
+  ParticipationFilters,
 } from './interface.js';
 
 // Capture vocabulary as values — checkable from plain JavaScript
@@ -55,7 +58,19 @@ export {
   NodeNotFoundError,
   EdgeNotFoundError,
   NodeHasRelationsError,
+  ParticipationExistsError,
+  ParticipationsUnavailableError,
 } from './interface.js';
+
+// Participation numbering, filters and ordering (shared across providers), and
+// the operations of a provider, or an error naming why it has none (0.28.0, #198)
+export {
+  matchesParticipationFilters,
+  filterAndOrderParticipations,
+  numberParticipation,
+  participationStore,
+} from './participation-records.js';
+export type { ParticipationStore } from './participation-records.js';
 
 // Plan Perspective merge/filter semantics (shared across providers)
 export {

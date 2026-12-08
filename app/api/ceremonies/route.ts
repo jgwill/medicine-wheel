@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { parseLimit } from "@/lib/api-paging";
 import { createProvider, detectProvider } from "@medicine-wheel/storage-provider";
+import { WORK_KIND_NAMES, isWorkKindName } from "@medicine-wheel/ontology-core";
 import { ceremonyBelongsToEpisode, ceremonyEpisodePath } from "@/lib/ceremony-response";
 import { projectCeremony } from "@medicine-wheel/honcho";
 import { projectAfterWrite } from "@/lib/honcho-projection";
@@ -143,6 +144,17 @@ export async function POST(request: Request) {
       }
     }
 
+    // The kind of work the ceremony holds (0.28.0, #198): a name from WORK_KINDS.
+    // `type` stays the ceremony's form.
+    if (body.work_kind !== undefined) {
+      if (typeof body.work_kind !== "string" || !isWorkKindName(body.work_kind)) {
+        return NextResponse.json(
+          { error: `Unknown work_kind: ${String(body.work_kind)}`, hint: WORK_KIND_NAMES.join(", ") },
+          { status: 400 },
+        );
+      }
+    }
+
     const ceremony = {
       id: body.id || crypto.randomUUID(),
       type: body.type,
@@ -159,6 +171,7 @@ export async function POST(request: Request) {
       ...(typeof body.closes === "string" ? { closes: body.closes } : {}),
       ...(typeof body.circle_id === "string" ? { circle_id: body.circle_id } : {}),
       ...(typeof body.subject_id === "string" ? { subject_id: body.subject_id } : {}),
+      ...(typeof body.work_kind === "string" ? { work_kind: body.work_kind } : {}),
     };
 
     const existed = typeof body.id === "string" && body.id ? await store.getCeremony(body.id) : null;

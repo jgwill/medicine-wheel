@@ -10,6 +10,7 @@
  */
 
 import type { KinshipEdgeName } from './kinship';
+import type { WorkKindName } from './work-kinds';
 
 // ── Direction Types ─────────────────────────────────────────────────────────
 
@@ -288,6 +289,11 @@ export interface CeremonyLog {
    * review (`review:<uuid>`), a knowledge node, any node. Added 0.15.5 (#146).
    */
   subject_id?: string;
+  /**
+   * The kind of work the ceremony holds, a name from `WORK_KINDS`. `type`
+   * stays the ceremony's form. Added 0.28.0 (jgwill/medicine-wheel#198).
+   */
+  work_kind?: WorkKindName;
 }
 
 // ── Narrative Types ─────────────────────────────────────────────────────────

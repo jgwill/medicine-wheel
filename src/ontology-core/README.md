@@ -92,6 +92,32 @@ inverseEdge('co-emerges-with');          // 'co-emerges-with' (symmetric)
 isKinshipEdgeName('speaks-with');        // true
 ```
 
+### Kinds of work and participations (0.28.0)
+
+A ceremony's `type` names its form. Its optional `work_kind` names the kind of
+work it holds, from `WORK_KINDS`, a governed vocabulary shaped like the kinship
+edges. It holds `software_development`. A kind is added by a person through a
+circle and released as a minor version.
+
+A session's taking part in a ceremony is a `Participation` record: the session
+(an `AgentSessionRef`), the node it speaks as, its role (`PARTICIPATION_ROLES`:
+worker, witness, coordinator, companion), its origin (`PARTICIPATION_ORIGINS`:
+named, default, moved, routed) and its state. Its id is `<ceremony_id>/p<n>`.
+A move is a new participation with `origin: 'moved'` and `moved_from`, and the
+first is never rewritten. `ParticipationSchema` validates a stored record and
+`NewParticipationSchema` one a writer sends without `id` and `joined_at`.
+
+```typescript
+import { WORK_KINDS, NewParticipationSchema } from '@medicine-wheel/ontology-core';
+import workKinds from '@medicine-wheel/ontology-core/vocabularies/work-kinds.json';
+```
+
+The four vocabularies are also published as JSON for consumers that do not build
+TypeScript: `vocabularies/ceremony-forms.json`, `work-kinds.json`,
+`participation-roles.json` and `participation-origins.json`. The build writes
+them from the TypeScript source with the package's version, and a test fails when
+a copy differs from it.
+
 ### Design systems and drawings
 
 `DESIGN_ENTITY_BINDING` places both `system` and `diagram` on `knowledge`

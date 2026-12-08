@@ -9,6 +9,10 @@
 
 import { z } from 'zod';
 import { KINSHIP_EDGE_TYPES } from './kinship';
+import { WORK_KINDS } from './work-kinds';
+import type { WorkKindName } from './work-kinds';
+import { PARTICIPATION_ORIGINS, PARTICIPATION_ROLES, parseParticipationId } from './participation';
+import type { ParticipationOriginName, ParticipationRoleName } from './participation';
 
 // ── Enums as Zod schemas ────────────────────────────────────────────────────
 
@@ -21,6 +25,19 @@ export const NodeTypeSchema = z.enum([
 export const CeremonyTypeSchema = z.enum([
   'smudging', 'talking_circle', 'spirit_feeding', 'opening', 'closing',
 ]);
+
+/** A governed kind-of-work name (`WORK_KINDS`), stored on `CeremonyLog.work_kind`. */
+export const WorkKindNameSchema = z.enum(
+  Object.keys(WORK_KINDS) as [WorkKindName, ...WorkKindName[]],
+);
+
+export const ParticipationRoleSchema = z.enum(
+  Object.keys(PARTICIPATION_ROLES) as [ParticipationRoleName, ...ParticipationRoleName[]],
+);
+
+export const ParticipationOriginSchema = z.enum(
+  Object.keys(PARTICIPATION_ORIGINS) as [ParticipationOriginName, ...ParticipationOriginName[]],
+);
 
 export const ObligationCategorySchema = z.enum([
   'human', 'land', 'spirit', 'future',
@@ -208,6 +225,7 @@ export const CeremonyLogSchema = z.object({
   closes: z.string().optional(),
   circle_id: z.string().optional(),
   subject_id: z.string().optional(),
+  work_kind: WorkKindNameSchema.optional(),
 });
 
 // ── Narrative Schemas ───────────────────────────────────────────────────────
@@ -348,6 +366,47 @@ export const DirectionResponseSchema = z.object({
   relational_accountability_summary: z.unknown().optional(),
 });
 
+// ── Participation Schemas (0.28.0, jgwill/medicine-wheel#198) ──────────────
+
+const participationFields = {
+  ceremony_id: z.string().min(1),
+  session: AgentSessionRefSchema,
+  speaks_as: z.string().min(1),
+  role: ParticipationRoleSchema,
+  session_type: z.string().min(1).optional(),
+  origin: ParticipationOriginSchema,
+  moved_from: z.string().min(1).optional(),
+  routing_decision_id: z.string().min(1).optional(),
+  state: z.string().min(1),
+  left_at: z.string().min(1).optional(),
+  resumption: z.string().min(1).optional(),
+};
+
+function participationRules(
+  p: { id?: string; ceremony_id: string; origin: string; moved_from?: string },
+  ctx: z.RefinementCtx,
+): void {
+  if (p.origin === 'moved' && !p.moved_from) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['moved_from'], message: 'A moved participation names the participation it was moved from.' });
+  }
+  if (p.moved_from && p.origin !== 'moved') {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['origin'], message: "moved_from is set only when origin is 'moved'." });
+  }
+  if (p.id !== undefined && parseParticipationId(p.id)?.ceremony_id !== p.ceremony_id) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['id'], message: `A participation id is ${p.ceremony_id}/p<n>.` });
+  }
+}
+
+/** A stored participation. */
+export const ParticipationSchema = z
+  .object({ id: z.string().min(1), ...participationFields, joined_at: z.string().min(1) })
+  .superRefine(participationRules);
+
+/** A participation as a writer sends it: the store numbers it, and `joined_at` defaults to now. */
+export const NewParticipationSchema = z
+  .object({ id: z.string().min(1).optional(), ...participationFields, joined_at: z.string().min(1).optional() })
+  .superRefine(participationRules);
+
 // ── Inferred Types (derive from schemas) ────────────────────────────────────
 
 export type ValidatedDirection = z.infer<typeof DirectionSchema>;
@@ -360,3 +419,5 @@ export type ValidatedCeremonyLog = z.infer<typeof CeremonyLogSchema>;
 export type ValidatedNarrativeBeat = z.infer<typeof NarrativeBeatSchema>;
 export type ValidatedMedicineWheelCycle = z.infer<typeof MedicineWheelCycleSchema>;
 export type ValidatedStructuralTensionChart = z.infer<typeof StructuralTensionChartSchema>;
+export type ValidatedParticipation = z.infer<typeof ParticipationSchema>;
+export type NewParticipation = z.infer<typeof NewParticipationSchema>;

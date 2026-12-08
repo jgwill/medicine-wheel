@@ -2,7 +2,7 @@
  * Neon (Postgres) Storage Provider
  */
 
-import type { DirectionName, NodeType, CeremonyType } from '@medicine-wheel/ontology-core';
+import type { DirectionName, NodeType, CeremonyType, WorkKindName } from '@medicine-wheel/ontology-core';
 import type {
   StorageProvider,
   RelationalNode,
@@ -20,12 +20,18 @@ import type {
   CaptureFilters,
   NodePatch,
   EdgePatch,
+  NewParticipationRecord,
+  ParticipationFilters,
+  ParticipationRecord,
 } from './interface.js';
 import {
   NodeNotFoundError,
   EdgeNotFoundError,
   NodeHasRelationsError,
+  ParticipationExistsError,
+  ParticipationsUnavailableError,
 } from './interface.js';
+import { filterAndOrderParticipations, numberParticipation } from './participation-records.js';
 import {
   mergePlanPerspectiveRecords,
   matchesPlanPerspectiveFilters,
@@ -54,6 +60,8 @@ type NeonQueryFunction = (strings: TemplateStringsArray, ...params: unknown[]) =
 export class NeonProvider implements StorageProvider {
   readonly name = 'neon';
   private sql: NeonQueryFunction | null = null;
+  private participationsReady: Promise<void> | null = null;
+  private ceremoniesHaveWorkKind = false;
 
   // connect() creates the tables below when they are missing. It never creates
   // or alters `nodes`, `edges` or `ceremonies`: those come from the numbered
@@ -302,6 +310,15 @@ export class NeonProvider implements StorageProvider {
   // ── Ceremony Operations ──
 
   async logCeremony(ceremony: CeremonyLog): Promise<void> {
+    // `work_kind` (0.28.0) needs scripts/006-ceremonies-work-kind.sql on an
+    // existing database. Without the column a ceremony that names a kind is
+    // refused before anything is written; one that names none is written as before.
+    const workKindColumn = await this.hasCeremonyWorkKindColumn();
+    if (ceremony.work_kind && !workKindColumn) {
+      throw new Error(
+        'The ceremonies table has no work_kind column, so the kind of work cannot be stored. Run scripts/006-ceremonies-work-kind.sql on this database.',
+      );
+    }
     await this.db`
       INSERT INTO ceremonies (id, type, direction, participants, medicines_used, intentions, timestamp, research_context,
                               relations_honored, episode_path, episode_number, source, closes, circle_id, subject_id)
@@ -327,6 +344,20 @@ export class NeonProvider implements StorageProvider {
         circle_id = EXCLUDED.circle_id,
         subject_id = EXCLUDED.subject_id
     `;
+    if (workKindColumn) {
+      await this.db`UPDATE ceremonies SET work_kind = ${ceremony.work_kind ?? null} WHERE id = ${ceremony.id}`;
+    }
+  }
+
+  /** True once the ceremonies table has the work_kind column. Only a true answer is kept. */
+  private async hasCeremonyWorkKindColumn(): Promise<boolean> {
+    if (this.ceremoniesHaveWorkKind) return true;
+    const rows = await this.db`
+      SELECT 1 FROM information_schema.columns
+      WHERE table_name = 'ceremonies' AND column_name = 'work_kind'
+    `;
+    this.ceremoniesHaveWorkKind = rows.length > 0;
+    return this.ceremoniesHaveWorkKind;
   }
 
   async getCeremony(id: string): Promise<CeremonyLog | null> {
@@ -376,6 +407,7 @@ export class NeonProvider implements StorageProvider {
       ...(typeof row.closes === 'string' && row.closes ? { closes: row.closes } : {}),
       ...(typeof row.circle_id === 'string' && row.circle_id ? { circle_id: row.circle_id } : {}),
       ...(typeof row.subject_id === 'string' && row.subject_id ? { subject_id: row.subject_id } : {}),
+      ...(typeof row.work_kind === 'string' && row.work_kind ? { work_kind: row.work_kind as WorkKindName } : {}),
     };
   }
 
@@ -753,6 +785,75 @@ export class NeonProvider implements StorageProvider {
       if (rows.length > 0) return next;
     }
     throw new ConversationError(409, 'The conversation kept changing while this was written. Try again.');
+  }
+
+  // ── Participations (jgwill/medicine-wheel#198) ──
+  // The table is created on the first participation operation, not in
+  // connect(): a database that refuses it keeps serving everything else, and
+  // the participation call answers with the reason.
+
+  private ensureParticipationsTable(): Promise<void> {
+    if (!this.participationsReady) {
+      this.participationsReady = (async () => {
+        await this.db`
+          CREATE TABLE IF NOT EXISTS participations (
+            id TEXT PRIMARY KEY,
+            payload JSONB NOT NULL,
+            ceremony_id TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            joined_at TEXT NOT NULL,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+          )
+        `;
+        await this.db`CREATE INDEX IF NOT EXISTS idx_participations_ceremony_id ON participations(ceremony_id)`;
+        await this.db`CREATE INDEX IF NOT EXISTS idx_participations_session_id ON participations(session_id)`;
+      })().catch((error: unknown) => {
+        this.participationsReady = null;
+        const message = error instanceof Error ? error.message : String(error);
+        throw new ParticipationsUnavailableError('neon', `the participations table could not be created (${message})`);
+      });
+    }
+    return this.participationsReady;
+  }
+
+  private async readParticipations(filters: ParticipationFilters): Promise<ParticipationRecord[]> {
+    await this.ensureParticipationsTable();
+    const rows = filters.id !== undefined
+      ? await this.db`SELECT payload FROM participations WHERE id = ${filters.id}`
+      : filters.ceremony_id !== undefined
+        ? await this.db`SELECT payload FROM participations WHERE ceremony_id = ${filters.ceremony_id}`
+        : filters.session_id !== undefined
+          ? await this.db`SELECT payload FROM participations WHERE session_id = ${filters.session_id}`
+          : await this.db`SELECT payload FROM participations`;
+    return rows
+      .map((row) => parseJsonValue<ParticipationRecord | null>(row.payload, null))
+      .filter((record): record is ParticipationRecord => record !== null);
+  }
+
+  async appendParticipation(record: NewParticipationRecord): Promise<ParticipationRecord> {
+    // The id is the primary key: a write never replaces a stored participation.
+    // Two writers that take the same next number in a ceremony collide on it,
+    // and the second one numbers again.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const stored = numberParticipation(record, await this.readParticipations({ ceremony_id: record.ceremony_id }));
+      const rows = await this.db`
+        INSERT INTO participations (id, payload, ceremony_id, session_id, joined_at)
+        VALUES (${stored.id}, ${JSON.stringify(stored)}, ${stored.ceremony_id}, ${stored.session.session_id}, ${stored.joined_at})
+        ON CONFLICT (id) DO NOTHING
+        RETURNING id
+      `;
+      if (rows.length > 0) return stored;
+      if (record.id) throw new ParticipationExistsError(record.id);
+    }
+    throw new Error(`Could not number a participation in ${record.ceremony_id}: five concurrent writes took the next number.`);
+  }
+
+  async getParticipation(id: string): Promise<ParticipationRecord | null> {
+    return (await this.readParticipations({ id }))[0] ?? null;
+  }
+
+  async listParticipations(filters: ParticipationFilters = {}): Promise<ParticipationRecord[]> {
+    return filterAndOrderParticipations(await this.readParticipations(filters), filters);
   }
 
   private async ensureMemoryConversationsTable(): Promise<void> {

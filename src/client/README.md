@@ -25,6 +25,8 @@ circlesHeldIn(ep.ceremonies); // [{ circle_id, ceremonies, open, last }, …]
 
 A ceremony gathered around something names that node in `subject_id` (0.15.5): a review's talking circle carries `subject_id: 'review:<uuid>'`, and `wheel.ceremonies.list({ subject_id: 'review:<uuid>' })` finds it from the review. The wheel refuses a `subject_id` whose node does not exist. `wheel.ceremonies.remove(id)` (0.15.6) removes a ceremony nobody entered; the wheel refuses (409) while a closing, a turn or a diary entry holds it. One version of a media plan is named the same way, `media-plan:<card uuid>` (`rispecs/media-plan.spec.md`).
 
+A ceremony names the kind of work it holds in `work_kind` (0.28.0), from ontology-core's `WORK_KINDS`; `type` stays its form. A session's participation in a ceremony is read and written through `wheel.participations` (0.28.0): `list({ ceremony_id })` for the sessions of a ceremony, `list({ session_id })` for the ceremonies of a session, `get(id)` and `create(input)`. The wheel numbers a participation `<ceremony_id>/p<n>` and refuses one in a ceremony that does not exist. A move is a new participation with `origin: 'moved'` and `moved_from`.
+
 The wheel's memory (0.16.0) is asked through the wheel, never through its provider:
 
 ```ts

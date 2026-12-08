@@ -22,6 +22,33 @@ import { createProvider } from '@medicine-wheel/storage-provider';
 const store = await createProvider();
 ```
 
+## Participations (0.28.0)
+
+Each provider stores a session's participations in ceremonies (ontology-core's
+`Participation`), append-only: the jsonl provider in `participations.jsonl`,
+the neon provider in a `participations` table it creates on first use. A
+participation is never rewritten. A move is a new record with `origin: 'moved'`
+and `moved_from`.
+
+```ts
+import { createProvider, participationStore } from '@medicine-wheel/storage-provider';
+
+const participations = participationStore(await createProvider());
+const p = await participations.append({ ceremony_id, session: { session_id }, speaks_as, role: 'worker', origin: 'named', state: 'Working', joined_at });
+p.id;                                            // '<ceremony_id>/p1'
+await participations.list({ ceremony_id });      // the sessions of a ceremony
+await participations.list({ session_id });       // the ceremonies of a session
+```
+
+The methods are optional on `StorageProvider`, so a provider written elsewhere
+keeps compiling. `participationStore()` throws `ParticipationsUnavailableError`
+naming the provider and the reason when it has none, and an id already stored
+throws `ParticipationExistsError`.
+
+**On Postgres, a ceremony's `work_kind` needs `scripts/006-ceremonies-work-kind.sql`.**
+Until it has run, a ceremony that names a kind of work is refused with that
+instruction and nothing is written. A ceremony that names none is written as before.
+
 ## Before you upgrade a store to the version that brings governed edges
 
 An edge may name a governed kinship type (`kinship_type`) and keep the context that bounds it. Such an edge is identified by its two nodes and that name, so one pair of nodes can hold several of them. Two things follow for whoever runs a wheel. The reasons are in `rispecs/agent-kinship.spec.md`.

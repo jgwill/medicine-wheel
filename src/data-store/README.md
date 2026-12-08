@@ -146,7 +146,8 @@ import { getAllFromSet, setHash } from '@medicine-wheel/data-store/helpers';
 
 | Function | Description |
 |----------|-------------|
-| `linkSessionToCeremony(sessionId, ceremonyId)` | Create a bi-directional link |
+| `linkSessionToCeremony(ceremonyId, sessionId, notes?, participation?)` | Create a bi-directional link. `participation` names the participation it indexes, with its `role` and `origin` (0.28.0) |
+| `indexParticipation(participation)` | Index a stored `Participation` as a link that names it (0.28.0). The record itself is kept by `@medicine-wheel/storage-provider` |
 | `unlinkSessionFromCeremony(sessionId, ceremonyId)` | Remove a bi-directional link |
 | `getSessionsForCeremony(ceremonyId)` | Sessions attached to a ceremony |
 | `getCeremoniesForSession(sessionId)` | Ceremonies attached to a session |

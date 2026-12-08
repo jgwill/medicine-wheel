@@ -58,7 +58,9 @@ export {
   getSessionsForCeremony,
   getCeremoniesForSession,
   getLinkMetadata,
+  indexParticipation,
   type CeremonySessionLink,
+  type SessionLinkParticipation,
 } from './session-link.js';
 
 // Generic Redis Helpers

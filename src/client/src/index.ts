@@ -30,6 +30,7 @@ import type {
   RelationContext,
   RelationGrant,
   RelationState,
+  Participation,
 } from '@medicine-wheel/ontology-core';
 import type { DiaryEntryRecord } from '@medicine-wheel/storage-provider';
 import type {
@@ -46,7 +47,7 @@ import type {
   SearchInput,
 } from '@medicine-wheel/memory';
 
-export type { CeremonyLog, CeremonyType, DirectionName, NarrativeBeat, NodeType, RelationalEdge, RelationalNode, RelationContext, RelationGrant, RelationState, DiaryEntryRecord };
+export type { CeremonyLog, CeremonyType, DirectionName, NarrativeBeat, NodeType, RelationalEdge, RelationalNode, RelationContext, RelationGrant, RelationState, DiaryEntryRecord, Participation };
 
 // ── errors ──────────────────────────────────────────────────────────────────
 
@@ -288,6 +289,16 @@ export type NewDiaryEntry = Omit<DiaryEntryRecord, 'id' | 'timestamp' | 'metadat
   ceremony_id?: string;
 };
 
+/** Name one: the sessions of a ceremony, or the ceremonies of a session. */
+export interface ListParticipationsOptions {
+  ceremony_id?: string;
+  session_id?: string;
+  limit?: Limit;
+}
+
+/** The wheel numbers the participation (`<ceremony_id>/p<n>`) and sets `joined_at` to now when absent. */
+export type NewParticipation = Omit<Participation, 'id' | 'joined_at'> & { id?: string; joined_at?: string };
+
 // ── episodes ────────────────────────────────────────────────────────────────
 
 /** What the wheel holds for one chronicle episode. */
@@ -379,6 +390,13 @@ export interface MedicineWheelClient {
     get(id: string): Promise<DiaryEntryRecord | null>;
     create(input: NewDiaryEntry): Promise<DiaryEntryRecord>;
     remove(id: string): Promise<void>;
+  };
+  /** A session's participations in ceremonies (0.28.0, jgwill/medicine-wheel#198). Append-only: a move is a new participation. */
+  participations: {
+    /** Name `ceremony_id` or `session_id`. */
+    list(opts: ListParticipationsOptions): Promise<Paged<Participation>>;
+    get(id: string): Promise<Participation | null>;
+    create(input: NewParticipation): Promise<Participation>;
   };
   /**
    * The wheel's memory (0.16.0, jgwill/medicine-wheel#149). The wheel confines
@@ -680,6 +698,24 @@ export function createMedicineWheelClient(options: ClientOptions | string): Medi
       async remove(id) {
         const res = await call(`/api/diary/${encodeURIComponent(id)}`, { method: 'DELETE' });
         if (!res.ok && res.status !== 404) await refused(res, 'refused the diary removal');
+      },
+    },
+
+    participations: {
+      async list(o) {
+        const res = await call(`/api/participations${query({ ceremony_id: o.ceremony_id, session_id: o.session_id, limit: limitParam(o.limit) })}`);
+        return pageFrom<Participation>(await json(res, 'refused the participation list'), 'participations');
+      },
+      async get(id) {
+        const res = await call(`/api/participations${query({ id })}`);
+        const body = await json<{ participations?: Participation[] }>(res, 'refused the participation read');
+        return body?.participations?.[0] ?? null;
+      },
+      async create(input) {
+        const res = await call('/api/participations', { method: 'POST', body: JSON.stringify(input) });
+        const body = await json<{ participation?: Participation }>(res, 'refused the participation');
+        if (!body?.participation?.id) throw new MedicineWheelClientError('wheel returned no participation', 502, res.url);
+        return body.participation;
       },
     },
 

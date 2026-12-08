@@ -19,6 +19,9 @@ import type {
   CaptureFilters,
   NodePatch,
   EdgePatch,
+  NewParticipationRecord,
+  ParticipationFilters,
+  ParticipationRecord,
 } from './interface.js';
 import {
   NodeNotFoundError,
@@ -40,6 +43,7 @@ import {
 } from '@medicine-wheel/memory';
 import { filterInquiryWeaves } from './inquiry-weaves.js';
 import { filterAndOrderDiaryEntries } from './diary-records.js';
+import { filterAndOrderParticipations, numberParticipation } from './participation-records.js';
 import { matchesCeremonyEventFilters } from './ceremony-events.js';
 import {
   mergeCaptureRecords,
@@ -97,6 +101,7 @@ export class JsonlProvider implements StorageProvider {
   private readonly ceremonyEventsFile: string;
   private readonly capturesFile: string;
   private readonly memoryConversationsFile: string;
+  private readonly participationsFile: string;
 
   constructor(dataDir?: string) {
     this.dataDir = path.resolve(dataDir ?? resolveProjectDataDir());
@@ -109,6 +114,7 @@ export class JsonlProvider implements StorageProvider {
     this.ceremonyEventsFile = path.join(this.dataDir, 'ceremony-events.jsonl');
     this.capturesFile = path.join(this.dataDir, 'captures.jsonl');
     this.memoryConversationsFile = path.join(this.dataDir, 'memory-conversations.jsonl');
+    this.participationsFile = path.join(this.dataDir, 'participations.jsonl');
   }
 
   async connect(): Promise<void> {
@@ -504,6 +510,26 @@ export class JsonlProvider implements StorageProvider {
     return readJsonl<CaptureRecord>(this.capturesFile);
   }
 
+  // ── Participations (jgwill/medicine-wheel#198) ──
+  // participations.jsonl is append-only: a write adds one line and never
+  // rewrites the file, so a participation that was moved from stays as written.
+
+  async appendParticipation(record: NewParticipationRecord): Promise<ParticipationRecord> {
+    return withWriteLock(this.participationsFile, () => {
+      const stored = numberParticipation(record, readJsonl<ParticipationRecord>(this.participationsFile));
+      appendJsonl(this.participationsFile, stored);
+      return stored;
+    });
+  }
+
+  async getParticipation(id: string): Promise<ParticipationRecord | null> {
+    return readJsonl<ParticipationRecord>(this.participationsFile).find((record) => record.id === id) ?? null;
+  }
+
+  async listParticipations(filters: ParticipationFilters = {}): Promise<ParticipationRecord[]> {
+    return filterAndOrderParticipations(readJsonl<ParticipationRecord>(this.participationsFile), filters);
+  }
+
   private async upsertById<T extends { id: string }>(filePath: string, item: T): Promise<void> {
     await withWriteLock(filePath, () => {
       const nextRecords = readJsonl<T>(filePath).filter((candidate) => candidate.id !== item.id);
@@ -598,6 +624,9 @@ export class JsonlProvider implements StorageProvider {
       ...(typeof extra.subject_id === 'string'
         ? { subject_id: extra.subject_id as string }
         : {}),
+      ...(typeof extra.work_kind === 'string'
+        ? { work_kind: extra.work_kind as CeremonyLog['work_kind'] }
+        : {}),
     };
   }
 }
@@ -665,6 +694,26 @@ function writeJsonl<T>(filePath: string, records: T[]): void {
   const content = records.map((record) => JSON.stringify(record)).join('\n');
   fs.writeFileSync(tmpPath, content.length > 0 ? `${content}\n` : '', 'utf-8');
   fs.renameSync(tmpPath, filePath);
+}
+
+/** Adds one record as a line, after a newline when the file does not end with one. Never rewrites. */
+function appendJsonl<T>(filePath: string, record: T): void {
+  ensureDirectory(path.dirname(filePath));
+  let prefix = '';
+  if (fs.existsSync(filePath)) {
+    const size = fs.statSync(filePath).size;
+    if (size > 0) {
+      const fd = fs.openSync(filePath, 'r');
+      try {
+        const last = Buffer.alloc(1);
+        fs.readSync(fd, last, 0, 1, size - 1);
+        if (last[0] !== 0x0a) prefix = '\n';
+      } finally {
+        fs.closeSync(fd);
+      }
+    }
+  }
+  fs.appendFileSync(filePath, `${prefix}${JSON.stringify(record)}\n`, 'utf-8');
 }
 
 async function withWriteLock<T>(filePath: string, fn: () => T | Promise<T>): Promise<T> {

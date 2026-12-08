@@ -46,7 +46,14 @@
       "types": "./dist/queries.d.ts",
       "require": "./dist/queries.js",
       "default": "./dist/queries.js"
-    }
+    },
+    "./vocabularies": {
+      "import": "./dist/vocabularies.js",
+      "types": "./dist/vocabularies.d.ts",
+      "require": "./dist/vocabularies.js",
+      "default": "./dist/vocabularies.js"
+    },
+    "./vocabularies/*.json": "./dist/vocabularies/*.json"
   },
   "sideEffects": false,
   "files": [
@@ -54,7 +61,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/write-vocabularies.cjs",
     "dev": "tsc --watch",
     "lint": "tsc --noEmit",
     "clean": "rm -rf dist",

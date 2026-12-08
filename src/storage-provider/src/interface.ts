@@ -14,6 +14,7 @@ import type {
   RelationalEdge as OntologyRelationalEdge,
   RelationContext,
   CeremonyLog as OntologyCeremonyLog,
+  Participation,
 } from '@medicine-wheel/ontology-core';
 
 // ── Domain Types ──
@@ -383,6 +384,44 @@ export interface CaptureFilters {
   filename?: string;
 }
 
+// ── Participations (0.28.0, jgwill/medicine-wheel#198) ──
+// A session's participation in a ceremony. The record and its five rules live
+// in ontology-core (`Participation`). Every provider keeps the records
+// append-only: a participation is never rewritten, and a move is a new record
+// with origin 'moved' and `moved_from`.
+
+export type ParticipationRecord = Participation;
+
+/** A participation as a writer hands it to the store. The store numbers it when `id` is absent. */
+export type NewParticipationRecord = Omit<Participation, 'id'> & { id?: string };
+
+export interface ParticipationFilters {
+  ceremony_id?: string;
+  /** Matches `session.session_id`. */
+  session_id?: string;
+  id?: string;
+}
+
+/** Writing a participation whose id is already stored. The first record stays. */
+export class ParticipationExistsError extends Error {
+  readonly code = 'PARTICIPATION_EXISTS';
+  constructor(readonly participationId: string) {
+    super(
+      `${participationId} is stored, and a participation is never rewritten. A move is a new participation with origin 'moved' and moved_from.`,
+    );
+    this.name = 'ParticipationExistsError';
+  }
+}
+
+/** A provider that cannot store participations says so, and why. */
+export class ParticipationsUnavailableError extends Error {
+  readonly code = 'PARTICIPATIONS_UNAVAILABLE';
+  constructor(readonly provider: string, readonly reason: string) {
+    super(`The ${provider} provider cannot store participations: ${reason}`);
+    this.name = 'ParticipationsUnavailableError';
+  }
+}
+
 // ── Provider Interface ──
 
 export interface StorageProvider {
@@ -478,6 +517,15 @@ export interface StorageProvider {
   updateMemoryConversation(id: string, patch: MemoryConversationPatch): Promise<MemoryConversation>;
   listMemoryConversations(filters?: MemoryConversationFilters): Promise<MemoryConversation[]>;
   deleteMemoryConversation(id: string): Promise<void>;
+
+  // Participations (0.28.0, jgwill/medicine-wheel#198). Append-only. Optional,
+  // so a provider written outside this package still compiles: `participationStore()`
+  // answers for one without them with ParticipationsUnavailableError.
+  /** Numbers the record when it has no id. Throws ParticipationExistsError for an id already stored. */
+  appendParticipation?(record: NewParticipationRecord): Promise<ParticipationRecord>;
+  getParticipation?(id: string): Promise<ParticipationRecord | null>;
+  /** Oldest first. */
+  listParticipations?(filters?: ParticipationFilters): Promise<ParticipationRecord[]>;
 }
 
 export type ProviderType = 'jsonl' | 'neon' | 'redis' | 'auto';

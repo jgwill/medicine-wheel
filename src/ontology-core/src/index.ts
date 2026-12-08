@@ -94,6 +94,29 @@ export {
   inverseEdge,
 } from './kinship';
 
+// ── Kinds of work and participations (0.28.0, #198) ─────────────────────────
+export type { WorkKind, WorkKindName } from './work-kinds';
+export { WORK_KINDS, WORK_KIND_NAMES, getWorkKind, isWorkKindName } from './work-kinds';
+export type {
+  Participation,
+  ParticipationRole,
+  ParticipationRoleName,
+  ParticipationOrigin,
+  ParticipationOriginName,
+} from './participation';
+export {
+  PARTICIPATION_ROLES,
+  PARTICIPATION_ROLE_NAMES,
+  isParticipationRoleName,
+  PARTICIPATION_ORIGINS,
+  PARTICIPATION_ORIGIN_NAMES,
+  isParticipationOriginName,
+  participationId,
+  parseParticipationId,
+} from './participation';
+export type { VocabularyDocument, VocabularyName } from './vocabularies';
+export { VOCABULARY_NAMES, vocabularyDocuments } from './vocabularies';
+
 // ── Media Plan (a plan for a piece of media, kept before anything renders) ──
 export type { MediaPlanMetadata, MediaPlanState } from './media-plan';
 export {
@@ -209,6 +232,11 @@ export {
   ActionStepSchema,
   StructuralTensionChartSchema,
   DirectionResponseSchema,
+  WorkKindNameSchema,
+  ParticipationRoleSchema,
+  ParticipationOriginSchema,
+  ParticipationSchema,
+  NewParticipationSchema,
 } from './schemas';
 
 // Re-export validated types
@@ -223,6 +251,8 @@ export type {
   ValidatedNarrativeBeat,
   ValidatedMedicineWheelCycle,
   ValidatedStructuralTensionChart,
+  ValidatedParticipation,
+  NewParticipation,
 } from './schemas';
 
 // ── Semantic Query Helpers ──────────────────────────────────────────────────
