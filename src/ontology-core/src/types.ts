@@ -321,6 +321,13 @@ export interface NarrativeBeat {
   speaker?: string;
   /** In a talking circle: node ids (or names) of those who witnessed this beat. Added 0.14.0. */
   witnesses?: string[];
+  /**
+   * The participation that wrote this turn, `<ceremony_id>/p<n>` (0.30.0,
+   * jgwill/medicine-wheel#202): which session spoke, when two sessions speak
+   * as one voice in the same ceremony. It names a participation in one of the
+   * beat's `ceremonies`.
+   */
+  participation_id?: string;
 }
 
 /** Provenance of a beat: who or what put it on the wheel. */

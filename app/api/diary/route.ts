@@ -7,6 +7,7 @@ import { projectDiaryEntry } from "@medicine-wheel/honcho";
 import { projectAfterWrite } from "@/lib/honcho-projection";
 import { diaryWritten } from "@medicine-wheel/events";
 import { recordEvent } from "@/lib/event-log";
+import { participationRefRefusal } from "@/lib/participation-ref";
 
 /**
  * The ceremonial diary door (0.14.0).
@@ -40,6 +41,7 @@ export async function GET(request: Request) {
     if (limit instanceof NextResponse) return limit;
 
     const participant = searchParams.get("participant") ?? undefined;
+    const participationId = searchParams.get("participation_id") ?? undefined;
     const phase = searchParams.get("phase") ?? undefined;
     const entryType = searchParams.get("entryType") ?? searchParams.get("entry_type") ?? undefined;
     const chronicle = searchParams.get("chronicle") ?? undefined;
@@ -55,6 +57,7 @@ export async function GET(request: Request) {
 
     const filters: DiaryEntryFilters = {
       ...(participant ? { participant } : {}),
+      ...(participationId ? { participation_id: participationId } : {}),
       ...(phase ? { phase: phase as Phase } : {}),
       ...(entryType ? { entryType: entryType as EntryType } : {}),
       ...(tags.length ? { tags } : {}),
@@ -115,6 +118,13 @@ export async function POST(request: Request) {
       }
       metadata.ceremony_id = body.ceremony_id;
     }
+    // An entry may name the participation that wrote it (#202): a participation
+    // in the entry's own ceremony, stored here and not retracted.
+    if (body.participation_id !== undefined) {
+      const ceremonies = typeof metadata.ceremony_id === "string" && metadata.ceremony_id ? [metadata.ceremony_id] : [];
+      const refusal = await participationRefRefusal(store, body.participation_id, ceremonies, "diary entry");
+      if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
+    }
     const existed = typeof body.id === "string" && body.id ? await store.getDiaryEntry(body.id) : null;
     const entry = await createDiaryEntry(store, {
       ...(typeof body.id === "string" && body.id ? { id: body.id } : {}),
@@ -126,6 +136,7 @@ export async function POST(request: Request) {
       metadata,
       ...(typeof body.agent === "string" && body.agent ? { agent: body.agent } : {}),
       ...(typeof body.chronicle === "string" && body.chronicle ? { chronicle: body.chronicle } : {}),
+      ...(typeof body.participation_id === "string" ? { participation_id: body.participation_id } : {}),
     });
     // The river: the participant's voice leaves for Honcho in the background
     // when HONCHO_URL is set. Never awaited.

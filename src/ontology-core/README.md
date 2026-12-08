@@ -118,6 +118,12 @@ TypeScript: `vocabularies/ceremony-forms.json`, `work-kinds.json`,
 them from the TypeScript source with the package's version, and a test fails when
 a copy differs from it.
 
+A turn (`NarrativeBeat`) may name the participation that wrote it in
+`participation_id` (0.30.0, #202): when two sessions speak as one voice in a
+ceremony, the turn says which one spoke. `ParticipationIdSchema` checks the
+form `<ceremony_id>/p<n>`. A diary entry carries the same field
+(`@medicine-wheel/storage-provider`'s `DiaryEntryRecord`).
+
 ### Corrections (#200)
 
 A `Correction` repairs a record that should not have been written as it was:

@@ -4,10 +4,23 @@ import { projectBeat } from "@medicine-wheel/honcho";
 import { projectAfterWrite } from "@/lib/honcho-projection";
 import { beatWritten } from "@medicine-wheel/events";
 import { recordEvent } from "@/lib/event-log";
+import { createProvider } from "@medicine-wheel/storage-provider";
+import { parseParticipationId } from "@medicine-wheel/ontology-core";
+import { participationRefRefusal } from "@/lib/participation-ref";
 
-export async function GET() {
+/**
+ * The beats door. GET answers every beat, as a bare array. With
+ * `?participation_id=<ceremony_id>/p<n>` (0.30.0, #202) it answers the turns
+ * that participation wrote, still as an array.
+ */
+export async function GET(request: Request) {
   try {
-    return NextResponse.json(getAllBeats());
+    const participationId = new URL(request.url).searchParams.get("participation_id");
+    if (participationId === null) return NextResponse.json(getAllBeats());
+    if (!parseParticipationId(participationId)) {
+      return NextResponse.json({ error: `participation_id is <ceremony_id>/p<n>, got ${JSON.stringify(participationId)}` }, { status: 400 });
+    }
+    return NextResponse.json(getAllBeats().filter((beat) => beat.participation_id === participationId));
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
@@ -17,6 +30,13 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const before = typeof body.id === "string" && body.id ? getBeat(body.id) : undefined;
+    // A turn may name the participation that wrote it (#202): a participation
+    // in one of its ceremonies, stored here and not retracted.
+    if (body.participation_id !== undefined) {
+      const ceremonies = Array.isArray(body.ceremonies) ? body.ceremonies.filter((c: unknown): c is string => typeof c === "string") : [];
+      const refusal = await participationRefRefusal(await createProvider(), body.participation_id, ceremonies, "turn");
+      if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
+    }
     // Pass the caller's id and timestamp through when supplied. A client that
     // authored a beat holds its id and will look it up again — minting a fresh
     // one here hands back a beat the caller can never find.
@@ -37,6 +57,7 @@ export async function POST(request: Request) {
       origin: body.origin,
       speaker: body.speaker,
       witnesses: Array.isArray(body.witnesses) ? body.witnesses : undefined,
+      participation_id: body.participation_id,
     });
     // The river: a stored beat leaves for Honcho in the background when
     // HONCHO_URL is set. Never awaited — the wheel answers on its own clock.

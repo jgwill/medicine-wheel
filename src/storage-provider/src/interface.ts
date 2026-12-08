@@ -247,10 +247,18 @@ export interface DiaryEntryRecord extends Record<string, unknown> {
    * fully valid — the diary can speak whether or not it writes into an episode.
    */
   chronicle?: string;
+  /**
+   * The participation that wrote this entry, `<ceremony_id>/p<n>` (0.30.0,
+   * jgwill/medicine-wheel#202). It names a participation in the entry's
+   * ceremony (`metadata.ceremony_id`).
+   */
+  participation_id?: string;
 }
 
 export interface DiaryEntryFilters {
   participant?: string;
+  /** Entries written by this participation. */
+  participation_id?: string;
   phase?: CeremonialPhase;
   entryType?: DiaryEntryType;
   dateRange?: {

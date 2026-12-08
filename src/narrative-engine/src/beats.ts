@@ -51,6 +51,8 @@ export interface BeatDraft {
   speaker?: string;
   /** Talking circle (0.14.0): node ids or names of those who witnessed it. */
   witnesses?: string[];
+  /** The participation that wrote it, `<ceremony_id>/p<n>` (0.30.0, #202). */
+  participation_id?: string;
 }
 
 export interface BeatDraftViolation {
@@ -222,6 +224,7 @@ export function createBeat(draft: BeatDraft, options: CreateBeatOptions = {}): N
   if (origin !== undefined) beat.origin = origin;
   if (draft.speaker !== undefined) beat.speaker = draft.speaker;
   if (draft.witnesses !== undefined) beat.witnesses = draft.witnesses;
+  if (draft.participation_id !== undefined) beat.participation_id = draft.participation_id;
 
   return beat;
 }

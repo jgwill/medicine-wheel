@@ -263,8 +263,10 @@ export type NewCeremony = Omit<CeremonyLog, 'id' | 'timestamp'> & { id?: string;
 
 export interface ListBeatsOptions {
   direction?: DirectionName;
-  /** Only beats that name this ceremony in `ceremonies[]`. Filtered client-side: the beats door has no query. */
+  /** Only beats that name this ceremony in `ceremonies[]`. Filtered client-side: the beats door has no query for it. */
   ceremony?: string;
+  /** Only the turns this participation wrote, `<ceremony_id>/p<n>` (0.30.0, #202). Asked of the door, and filtered here too for a wheel older than 0.30.0. */
+  participation_id?: string;
   limit?: Limit;
 }
 
@@ -279,6 +281,8 @@ export type NewBeat = Omit<NarrativeBeat, 'id' | 'timestamp' | 'act' | 'ceremoni
 
 export interface ListDiaryOptions {
   participant?: string;
+  /** Only the entries this participation wrote (0.30.0, #202). */
+  participation_id?: string;
   phase?: DiaryEntryRecord['phase'];
   entryType?: DiaryEntryRecord['entryType'];
   chronicle?: string;
@@ -687,12 +691,14 @@ export function createMedicineWheelClient(options: ClientOptions | string): Medi
 
     beats: {
       async list(o = {}) {
-        // The beats door returns the whole collection as a bare array and takes no query.
-        const res = await call('/api/narrative/beats');
+        // The beats door returns the collection as a bare array. Its only query is
+        // `participation_id` (0.30.0); the other filters are applied here.
+        const res = await call(`/api/narrative/beats${query({ participation_id: o.participation_id })}`);
         const all = pageFrom<NarrativeBeat>(await json(res, 'refused the beat list'), 'beats');
         let items = all.items;
         if (o.direction) items = items.filter((b) => b.direction === o.direction);
         if (o.ceremony) items = items.filter((b) => Array.isArray(b.ceremonies) && b.ceremonies.includes(o.ceremony as string));
+        if (o.participation_id) items = items.filter((b) => b.participation_id === o.participation_id);
         const matched = items.length;
         if (typeof o.limit === 'number' && items.length > o.limit) items = items.slice(0, o.limit);
         return { items, count: items.length, total: all.items.length, matched, truncated: items.length < matched, ...(all.provider ? { provider: all.provider } : {}) };
@@ -720,6 +726,7 @@ export function createMedicineWheelClient(options: ClientOptions | string): Medi
       async list(o = {}) {
         const params: Record<string, string | undefined> = {
           participant: o.participant,
+          participation_id: o.participation_id,
           phase: o.phase,
           entryType: o.entryType,
           chronicle: o.chronicle,

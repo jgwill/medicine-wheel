@@ -74,6 +74,8 @@ interface StoredBeat {
   /** Talking circle (0.14.0): who spoke, who witnessed. */
   speaker?: string;
   witnesses?: string[];
+  /** The participation that wrote it (0.30.0, #202). */
+  participation_id?: string;
 }
 
 interface StoredCycle {
