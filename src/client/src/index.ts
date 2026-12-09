@@ -115,9 +115,14 @@ export interface NodePatch {
   metadata?: Record<string, unknown>;
 }
 
+/** The wheel answers only the edges that match every filter given, and counts `limit` after them. */
 export interface ListEdgesOptions {
+  /** Edges that leave this node. */
   from?: string;
+  /** Edges that arrive at this node. */
   to?: string;
+  /** Edges that name this governed kinship type. */
+  kinship_type?: string;
   limit?: Limit;
 }
 
@@ -632,7 +637,7 @@ export function createMedicineWheelClient(options: ClientOptions | string): Medi
 
     edges: {
       async list(o = {}) {
-        const res = await call(`/api/edges${query({ from: o.from, to: o.to, limit: limitParam(o.limit) })}`);
+        const res = await call(`/api/edges${query({ from: o.from, to: o.to, kinship_type: o.kinship_type, limit: limitParam(o.limit) })}`);
         return pageFrom<RelationalEdge>(await json(res, 'refused the edge list'), 'edges');
       },
       async create(input) {

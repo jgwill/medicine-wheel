@@ -57,6 +57,8 @@ await wheel.kinship.of(sol);                               // the readings for o
 await wheel.kinship.readersOf('circle:…');                 // the agents that read a circle through a member, or null
 ```
 
+`wheel.edges.list({ from, to, kinship_type, limit })` answers only the edges that match every filter given, and `limit` counts after them: `wheel.edges.list({ to: circleId, limit: 'all' })` reads the relations arriving at one circle. With no filter it answers every edge. Wheels older than 0.30.1 ignore the three filters and answer every edge, so a caller that must be exact filters what it receives as well.
+
 An edge may name a governed `kinship_type` and carry a `context`. It is then identified by its two ends and that name, so `wheel.edges.remove(from, to, 'SERVES')` reaches that relation and `wheel.edges.remove(from, to)` the one the pair holds without a kinship type.
 
 No retry: an unreachable wheel throws `MedicineWheelClientError` with status 502; a refusal carries the wheel's status and body. `limit: 'all'` asks for the whole store.

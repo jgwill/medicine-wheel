@@ -165,8 +165,22 @@ export async function GET(request: Request) {
     if (limit instanceof NextResponse) return limit;
 
     const store = await createProvider();
-    const edges = await store.getAllEdges(limit ?? Number.MAX_SAFE_INTEGER);
-    return NextResponse.json(edges);
+    // `from`, `to` and `kinship_type` narrow the answer before `limit` counts it, so a caller that
+    // asks for one node's relations reads those alone (jgwill/medicine-wheel#194). With none of
+    // them the answer is what it always was.
+    const from = searchParams.get("from")?.trim() || null;
+    const to = searchParams.get("to")?.trim() || null;
+    const kinship = searchParams.get("kinship_type")?.trim() || null;
+    if (!from && !to && !kinship) {
+      return NextResponse.json(await store.getAllEdges(limit ?? Number.MAX_SAFE_INTEGER));
+    }
+    const matched = (await store.getAllEdges(Number.MAX_SAFE_INTEGER)).filter(
+      (edge) =>
+        (!from || edge.from_id === from) &&
+        (!to || edge.to_id === to) &&
+        (!kinship || edge.kinship_type === kinship),
+    );
+    return NextResponse.json(matched.slice(0, limit ?? Number.MAX_SAFE_INTEGER));
   } catch (error: unknown) {
     return unexpected(error);
   }
