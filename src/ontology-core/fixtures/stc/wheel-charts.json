@@ -1,0 +1,187 @@
+[
+  {
+    "id": "stc:east:1795280335134",
+    "desired_outcome": "A witnessed record of the planning meeting exists, with its decisions and the follow-ups each person took.",
+    "current_reality": "The meeting happened; notes are spread across two voice takes.\nCompleted: Transcribe both takes.",
+    "direction": "east",
+    "action_steps": [
+      {
+        "id": "stc:east:1795280335134_action_0",
+        "title": "List the decisions in the order they were made.",
+        "current_reality": "Not yet assessed",
+        "status": "pending",
+        "progress": 0,
+        "ceremonies_honored": [],
+        "relations_honored": [],
+        "due_date": "2026-11-24T00:00:00.000Z"
+      },
+      {
+        "id": "stc:east:1795280335134_action_1",
+        "title": "Name who took each follow-up.",
+        "current_reality": "Half the follow-ups have names.",
+        "status": "in_progress",
+        "progress": 40,
+        "ceremonies_honored": [
+          "ceremony-0001"
+        ],
+        "relations_honored": [
+          "node-0002"
+        ],
+        "due_date": "2026-11-25T00:00:00.000Z"
+      },
+      {
+        "id": "stc:east:1795280335134_action_2",
+        "title": "A consent door exists for questions to a named person.",
+        "current_reality": "Not yet assessed",
+        "status": "pending",
+        "progress": 0,
+        "ceremonies_honored": [],
+        "relations_honored": [],
+        "sub_chart_id": "stc:east:1795282080979:sub"
+      },
+      {
+        "id": "stc:east:1795280335134_action_3",
+        "title": "Transcribe both takes.",
+        "current_reality": "Both takes transcribed.",
+        "status": "completed",
+        "progress": 100,
+        "ceremonies_honored": [],
+        "relations_honored": [],
+        "completed_at": "2026-11-22T01:00:00.000Z"
+      },
+      {
+        "id": "stc:east:1795280335134_action_4",
+        "title": "Publish the record to the circle.",
+        "current_reality": "Waiting on the second person's reading.",
+        "status": "delayed",
+        "progress": 10,
+        "ceremonies_honored": [],
+        "relations_honored": [],
+        "due_date": "2026-12-15T00:00:00.000Z",
+        "delayed_resolution": {
+          "chosen_at": "2026-11-26T00:00:00.000Z",
+          "chosen_by": "guillaume",
+          "resolve_by": "2026-12-15T00:00:00.000Z",
+          "reason": "The record is published after both people have read it.",
+          "primary_choice": "A witnessed record of the planning meeting exists.",
+          "wake_on": [
+            "second reading done"
+          ],
+          "session": {
+            "session_id": "55a8e785-0000-4000-8000-000000000002",
+            "agent": "claude",
+            "host": "gaia",
+            "tmux": "example-session",
+            "rehydrate_with": "miadi-tracing:ceremony/prompt/miadiRun-example@1"
+          },
+          "follow_up_prompt": {
+            "address": "miadi-prompt:ceremony/publish-record@1",
+            "composed_at": "2026-11-26T00:00:00.000Z",
+            "composed_by": "guillaume"
+          }
+        },
+        "delayed_resolution_history": [
+          {
+            "chosen_at": "2026-11-23T00:00:00.000Z",
+            "chosen_by": "guillaume",
+            "resolve_by": "2026-11-25T00:00:00.000Z",
+            "reason": "First reading.",
+            "ended_at": "2026-11-25T12:00:00.000Z",
+            "ended_by": "mia",
+            "outcome": "rehydrated",
+            "end_note": "Session brought back; reading moved."
+          }
+        ]
+      }
+    ],
+    "due_date": "2026-12-20T00:00:00.000Z",
+    "due_date_history": [
+      {
+        "from": null,
+        "to": "2026-12-01T00:00:00.000Z",
+        "at": "2026-11-21T16:58:55.134Z"
+      },
+      {
+        "from": "2026-12-01T00:00:00.000Z",
+        "to": "2026-12-20T00:00:00.000Z",
+        "at": "2026-11-26T00:00:00.000Z"
+      }
+    ],
+    "created_at": "2026-11-21T16:58:55.134Z",
+    "updated_at": "2026-11-30T05:24:31.466Z",
+    "phase": "assimilation",
+    "ceremonies_linked": [
+      "ceremony-0001"
+    ],
+    "github_issue": {
+      "ref": "example-org/example-repo#12",
+      "owner": "example-org",
+      "repo": "example-repo",
+      "number": 12,
+      "url": "https://github.com/example-org/example-repo/issues/12"
+    }
+  },
+  {
+    "id": "stc:east:1795282080979:sub",
+    "desired_outcome": "A consent door exists for questions to a named person.",
+    "current_reality": "An agent can only ask in the terminal it runs in.",
+    "direction": "east",
+    "action_steps": [
+      {
+        "id": "stc:east:1795282080979:sub_action_0",
+        "title": "Draw the door as a state machine.",
+        "current_reality": "Drawn.",
+        "status": "completed",
+        "progress": 100,
+        "ceremonies_honored": [],
+        "relations_honored": [],
+        "due_date": "2026-11-23T00:00:00.000Z",
+        "completed_at": "2026-11-22T00:00:00.000Z"
+      },
+      {
+        "id": "stc:east:1795282080979:sub_action_1",
+        "title": "Answer a question from the phone.",
+        "current_reality": "Not yet assessed",
+        "status": "pending",
+        "progress": 0,
+        "ceremonies_honored": [],
+        "relations_honored": []
+      }
+    ],
+    "created_at": "2026-11-21T17:28:00.979Z",
+    "updated_at": "2026-11-22T01:17:52.674Z",
+    "phase": "assimilation",
+    "ceremonies_linked": [],
+    "parent_chart_id": "stc:east:1795280335134",
+    "parent_action_step_id": "stc:east:1795280335134_action_2",
+    "level": 1
+  },
+  {
+    "id": "chart-legacy-1",
+    "desired_outcome": "The research cycle names its four directions.",
+    "current_reality": "East and South are named.",
+    "direction": "east",
+    "action_steps": [
+      {
+        "id": "step-1",
+        "title": "Name the West of the cycle.",
+        "completed": true,
+        "direction": "west"
+      },
+      {
+        "id": "step-2",
+        "title": "Name the North of the cycle.",
+        "completed": false,
+        "description": "After the West is read back."
+      }
+    ],
+    "created_at": "2026-03-01T00:00:00.000Z",
+    "updated_at": "2026-03-02T00:00:00.000Z",
+    "phase": "current_reality",
+    "ceremonies_linked": [
+      "ceremony-0003"
+    ],
+    "wilson_alignment": 0.6,
+    "cycle_id": "cycle-0001"
+  }
+]

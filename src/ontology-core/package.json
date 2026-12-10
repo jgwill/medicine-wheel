@@ -53,11 +53,19 @@
       "require": "./dist/vocabularies.js",
       "default": "./dist/vocabularies.js"
     },
-    "./vocabularies/*.json": "./dist/vocabularies/*.json"
+    "./vocabularies/*.json": "./dist/vocabularies/*.json",
+    "./stc-contract": {
+      "import": "./dist/stc-contract.js",
+      "types": "./dist/stc-contract.d.ts",
+      "require": "./dist/stc-contract.js",
+      "default": "./dist/stc-contract.js"
+    },
+    "./fixtures/stc/*": "./fixtures/stc/*"
   },
   "sideEffects": false,
   "files": [
     "dist",
+    "fixtures",
     "README.md"
   ],
   "scripts": {

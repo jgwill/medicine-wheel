@@ -1,0 +1,258 @@
+/**
+ * The shared structural tension chart contract (jgwill/medicine-wheel#199, Phase 1).
+ *
+ * Everything here runs on records and strings: no MCP server, no network, no store. That
+ * is the demonstration the issue asks for: COAIA's records are read by the contract as
+ * they are, and the wheel's chart documents map onto them and back.
+ */
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import * as C from '../src/ontology-core/src/stc-contract';
+import { stc } from '../src/ontology-core/src/index';
+import { StructuralTensionChartSchema } from '../src/ontology-core/src/schemas';
+
+const FIX = resolve(process.cwd(), 'src/ontology-core/fixtures/stc');
+const coaiaRaw = readFileSync(`${FIX}/coaia-store.jsonl`, 'utf8');
+const wheelCharts: C.WheelChart[] = JSON.parse(readFileSync(`${FIX}/wheel-charts.json`, 'utf8'));
+
+const A = 'chart_1767399970220';
+const B = 'chart_1767400242366';
+const Cc = 'chart_1767400272748';
+const W1 = 'stc:east:1795280335134';
+const W2 = 'stc:east:1795282080979:sub';
+
+/** What a chart means, independent of dialect: what the round trips must keep. */
+function semantics(s: C.ParsedStore, id: string) {
+  const chart = C.getChartEntity(s, id);
+  const m = (chart?.metadata ?? {}) as Record<string, any>;
+  return {
+    desired: C.getDesiredOutcome(s, id)?.observations?.[0],
+    reality: C.getCurrentReality(s, id)?.observations,
+    dueDate: m.dueDate,
+    parentChart: m.parentChart,
+    parentActionStep: m.parentActionStep,
+    level: m.level ?? 0,
+    issue: m.github?.issue ? { owner: m.github.issue.owner, repo: m.github.issue.repo, number: m.github.issue.number } : undefined,
+    complete: C.isChartComplete(s, id),
+    work: C.getWork(s, id).map(w => ({
+      id: w.id, title: w.title, completed: w.completed, dueDate: w.dueDate, telescoped: w.telescoped, childChartId: w.childChartId,
+      status: w.telescoped ? undefined : C.stepStatusOf(w.entity),
+      delay: (w.entity.metadata as any)?.delayedResolution,
+      delayHistory: (w.entity.metadata as any)?.delayedResolutionHistory,
+    })),
+  };
+}
+
+describe('the contract', () => {
+  it('is versioned and names the COAIA revision it was taken from', () => {
+    expect(C.STC_CONTRACT_VERSION).toBe(1);
+    expect(C.STC_CONTRACT_BASELINE).toMatchObject({ repository: 'avadisabelle/coaia-narrative', commit: '618016b', contractVersion: 2 });
+  });
+
+  it('is the same module from the package root (stc namespace) and from its subpath', () => {
+    expect(stc.parseStore).toBe(C.parseStore);
+    expect(stc.wheelChartToRecords).toBe(C.wheelChartToRecords);
+    expect(stc.ENTITY_TYPES).toBe(C.ENTITY_TYPES);
+  });
+
+  it('uses the strings COAIA writes', () => {
+    expect(C.ENTITY_TYPES).toEqual({
+      chart: 'structural_tension_chart', desiredOutcome: 'desired_outcome', currentReality: 'current_reality',
+      actionStep: 'action_step', narrativeBeat: 'narrative_beat', wampumBelt: 'wampum_belt',
+    });
+    expect(C.chartEntityName('chart_1')).toBe('chart_1_chart');
+    expect(C.desiredOutcomeName('chart_1')).toBe('chart_1_desired_outcome');
+    expect(C.currentRealityName('chart_1')).toBe('chart_1_current_reality');
+    expect(C.CREATING_PHASES).toEqual(['germination', 'assimilation', 'completion']);
+    expect(C.MMOT_PHASES).toContain('full');
+  });
+});
+
+describe('COAIA records, read with no server, network or store', () => {
+  const s = C.parseStore(coaiaRaw);
+
+  it('classifies every line, the legacy narrative beat included', () => {
+    expect(s.skipped).toBe(0);
+    expect(s.entities.size).toBe(16);
+    expect(s.relations.length).toBe(23);
+    const legacy = s.entities.get(`${A}_beat_1767400137519`)!;
+    expect(legacy.entityType).toBe('narrative_beat');
+    expect((legacy.metadata as any).narrative.lessons).toHaveLength(1);
+    expect((legacy.metadata as any).fourDirections.east_intention).toBe('Sessions speak to each other.');
+    expect((legacy.metadata as any).universes).toEqual(['engineer-world', 'ceremony-world', 'story-engine-world']);
+  });
+
+  it('skips and counts a damaged line and a foreign record, and reads the rest', () => {
+    const damaged = C.parseStore(coaiaRaw + '{not json\n{"type":"note","text":"x"}\n[1,2]\n');
+    expect(damaged.skipped).toBe(3);
+    expect(damaged.entities.size).toBe(16);
+  });
+
+  it('keeps every record whole: each one parses to itself through its schema, unknown metadata included', () => {
+    for (const line of coaiaRaw.trim().split('\n')) {
+      const record = JSON.parse(line);
+      if (record.type === 'relation') {
+        expect(C.RelationRecordSchema.parse(record)).toEqual(record);
+        continue;
+      }
+      if (record.type === 'narrative_beat') {
+        expect(C.LegacyNarrativeBeatRecordSchema.parse(record)).toEqual(record);
+        continue;
+      }
+      const schema = (C.CHART_ENTITY_SCHEMAS as Record<string, { parse(v: unknown): unknown }>)[record.entityType] ?? C.EntityRecordSchema;
+      expect(schema.parse(record)).toEqual(record);
+    }
+    const chart = C.getChartEntity(s, A)!;
+    expect((chart.metadata as any)['x-future-key']).toEqual({ kept: true });
+    expect((chart.metadata as any).foundation.packetRoot).toBe('foundations/session-coordination');
+    expect((C.ChartEntityRecordSchema.parse(chart).metadata as any).github.syncState).toBe('synced');
+  });
+
+  it('writes back what it read: every non-legacy line survives store → JSONL unchanged', () => {
+    const out = new Set(C.storeToJsonl(s).trim().split('\n'));
+    for (const line of coaiaRaw.trim().split('\n')) {
+      if (JSON.parse(line).type === 'narrative_beat') continue; // normalized, as COAIA's own reader does
+      expect(out.has(line)).toBe(true);
+    }
+  });
+
+  it('conforms, and says why when a chart loses its current reality', () => {
+    expect(C.checkChartStore(s)).toMatchObject({ conforms: true, charts: 3, skipped: 0, problems: [] });
+    const broken = C.parseStore(coaiaRaw.split('\n').filter(l => !l.includes(`"name":"${B}_current_reality"`)).join('\n'));
+    const check = C.checkChartStore(broken);
+    expect(check.conforms).toBe(false);
+    expect(check.problems).toContain(`${B}: no current reality`);
+  });
+
+  it('flat steps: only the action_step entities of that chart', () => {
+    expect(C.getFlatActionSteps(s, A).map(e => e.name)).toEqual([1, 2, 3, 4].map(n => `${A}_action_${n}`));
+    expect(C.getFlatActionSteps(s, B).map(e => e.name)).toEqual([`${B}_action_1`]);
+  });
+
+  it('nested charts: a telescoped step counts once, a child made without a step counts as its own work', () => {
+    expect(C.getChildCharts(s, A).map(C.chartIdOf)).toEqual([B, Cc]);
+    expect(C.getTelescopedSteps(s, A)).toEqual(new Map([[`${A}_action_2`, B]]));
+    const work = C.getWork(s, A);
+    expect(work.map(w => [w.id, w.telescoped, w.childChartId ?? null])).toEqual([
+      [`${A}_action_1`, false, null],
+      [`${A}_action_2`, false, B],
+      [`${A}_action_3`, false, null],
+      [`${A}_action_4`, false, null],
+      [Cc, true, null],
+    ]);
+    expect(work[4]).toMatchObject({ title: "A searchable registry of sessions exists, with each session's topics and lineage.", completed: true, dueDate: '2026-01-31T12:15:36.374Z' });
+  });
+
+  it('status and lifecycle: complete, delayed, in progress and pending, and the phase they make', () => {
+    const steps = C.getFlatActionSteps(s, A);
+    expect(steps.map(C.stepStatusOf)).toEqual(['completed', 'pending', 'delayed', 'in_progress']);
+    expect(C.isChartComplete(s, Cc)).toBe(true); // through its desired outcome
+    expect(C.isChartComplete(s, B)).toBe(false);
+    expect(C.derivedPhase(C.getWork(s, A))).toBe('assimilation');
+    expect(C.derivedPhase([])).toBe('germination');
+    expect(C.derivedPhase([{ completed: true }])).toBe('completion');
+  });
+
+  it('due dates and delays: the open delay is read, its history kept', () => {
+    const step = s.entities.get(`${A}_action_3`)!;
+    const open = C.openDelayOf(step)!;
+    expect(open.resolveBy).toBe('2026-02-20T00:00:00.000Z');
+    expect(open.session?.sessionId).toBe('0b9d4c1e-0000-4000-8000-000000000001');
+    expect(C.DelayedResolutionRecordSchema.parse(open)).toEqual(open);
+    expect((step.metadata as any).delayedResolutionHistory[0].outcome).toBe('released');
+    expect(C.openDelayOf(s.entities.get(`${A}_action_1`))).toBeUndefined();
+  });
+
+  it('MMOT: the trail is read from the chart, the beat by its name', () => {
+    const evals = C.getMmotEvaluations(C.getChartEntity(s, A));
+    expect(evals.map(e => e.phase)).toEqual(['full', 'acknowledge']);
+    expect(C.getMmotBeats(s, A).map(e => e.name)).toEqual([`${A}_mmot_1767600000000`]);
+  });
+});
+
+describe('delay records, snake_case ↔ camelCase', () => {
+  it('converts both ways exactly, unknown keys included', () => {
+    const wheelDelay = (wheelCharts[0].action_steps[4] as any).delayed_resolution;
+    const asRecord = C.delayedResolutionToRecord({ ...wheelDelay, extra_key: 1 });
+    expect(asRecord).toMatchObject({ chosenAt: wheelDelay.chosen_at, resolveBy: wheelDelay.resolve_by, extra_key: 1 });
+    expect(asRecord.session).toMatchObject({ sessionId: wheelDelay.session.session_id, rehydrateWith: wheelDelay.session.rehydrate_with });
+    expect(asRecord.followUpPrompt).toMatchObject({ composedAt: wheelDelay.follow_up_prompt.composed_at, composedBy: 'guillaume' });
+    expect(C.delayedResolutionFromRecord(asRecord)).toEqual({ ...wheelDelay, extra_key: 1 });
+    const coaiaDelay = (C.parseStore(coaiaRaw).entities.get(`${A}_action_3`)!.metadata as any).delayedResolution;
+    expect(C.delayedResolutionToRecord(C.delayedResolutionFromRecord(coaiaDelay))).toEqual(coaiaDelay);
+  });
+});
+
+describe("the wheel's chart documents", () => {
+  it('map onto records COAIA reads, and those records conform', () => {
+    const s = C.wheelChartsToStore(wheelCharts);
+    expect(s.skipped).toBe(0);
+    expect(C.checkChartStore(s)).toMatchObject({ conforms: true, charts: 3, problems: [] });
+    const chart = C.getChartEntity(s, W1)!;
+    expect(chart.metadata).toMatchObject({
+      chartId: W1, dueDate: '2026-12-20T00:00:00.000Z', phase: 'assimilation',
+      github: { issue: { owner: 'example-org', repo: 'example-repo', number: 12 } },
+      medicineWheel: { direction: 'east', ceremonies_linked: ['ceremony-0001'] },
+    });
+    // The telescoped step and its sub-chart are one unit of work, linked from both sides.
+    expect(C.getTelescopedSteps(s, W1)).toEqual(new Map([[`${W1}_action_2`, W2]]));
+    expect(C.getWork(s, W1)).toHaveLength(5);
+    expect(C.getFlatActionSteps(s, W1).map(C.stepStatusOf)).toEqual(['pending', 'in_progress', 'pending', 'completed', 'delayed']);
+    expect(C.isChartComplete(s, W2)).toBe(false);
+  });
+
+  it('come back unchanged through records and JSONL: every field, the legacy chart included', () => {
+    const jsonl = C.storeToJsonl(C.wheelChartsToStore(wheelCharts));
+    const back = C.wheelChartsFromStore(C.parseStore(jsonl));
+    expect(back).toEqual(wheelCharts);
+    // A legacy step id without the chart prefix is stored under a prefixed name and keeps its id.
+    expect(C.parseStore(jsonl).entities.has('chart-legacy-1_step_step-1')).toBe(true);
+    expect(back[2].phase).toBe('current_reality');
+  });
+
+  it('let the shared fields win: a step COAIA completed reads completed in the wheel shape', () => {
+    const s = C.wheelChartsToStore(wheelCharts);
+    const step = s.entities.get(`${W1}_action_0`)!;
+    (step.metadata as any).completionStatus = true; // what COAIA's mark_action_complete writes
+    const w = C.wheelChartFromStore(s, W1)!;
+    expect(w.action_steps[0].status).toBe('completed');
+    expect((w.action_steps[0] as any).current_reality).toBe('Not yet assessed');
+  });
+});
+
+describe("COAIA charts in the wheel's shape", () => {
+  const s = C.parseStore(coaiaRaw);
+
+  it("pass the wheel's existing chart schema", () => {
+    for (const chart of C.wheelChartsFromStore(s)) {
+      const r = StructuralTensionChartSchema.safeParse(chart);
+      expect(r.success, r.success ? '' : JSON.stringify(r.error.issues)).toBe(true);
+    }
+  });
+
+  it('hold all of the chart work, with status, due dates and delays', () => {
+    const w = C.wheelChartFromStore(s, A)!;
+    expect(w.desired_outcome).toBe('Sessions coordinate through direct agent-to-agent messages and fork with their context inherited.');
+    expect(w.current_reality.split('\n')).toHaveLength(2);
+    expect(w.github_issue).toEqual({ ref: 'example-org/example-repo#7', owner: 'example-org', repo: 'example-repo', number: 7, url: 'https://github.com/example-org/example-repo/issues/7' });
+    expect(w.action_steps.map(x => [x.id, x.status, x.completed, x.sub_chart_id ?? null])).toEqual([
+      [`${A}_action_1`, 'completed', true, null],
+      [`${A}_action_2`, 'pending', false, B],
+      [`${A}_action_3`, 'delayed', false, null],
+      [`${A}_action_4`, 'in_progress', false, null],
+      [`${Cc}_desired_outcome`, 'completed', true, Cc],
+    ]);
+    expect(w.action_steps[2].delayed_resolution).toMatchObject({ resolve_by: '2026-02-20T00:00:00.000Z', session: { session_id: '0b9d4c1e-0000-4000-8000-000000000001' } });
+    expect(w.phase).toBe('assimilation');
+    expect(C.wheelChartFromStore(s, Cc)!.status).toBe('resolved');
+    expect(C.wheelChartFromStore(s, B)!).toMatchObject({ parent_chart_id: A, parent_action_step_id: `${A}_action_2`, level: 1 });
+  });
+
+  it('keep the chart semantics through wheel shape and back to records', () => {
+    const back = C.wheelChartsToStore(C.wheelChartsFromStore(s));
+    for (const id of C.listChartIds(s)) {
+      expect(semantics(back, id)).toEqual(semantics(s, id));
+    }
+  });
+});
