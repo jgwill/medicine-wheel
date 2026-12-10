@@ -23,6 +23,7 @@ This package is the **single source of truth** for the Medicine Wheel data model
 | `schemas` | Zod validation schemas for runtime data integrity |
 | `constants` | Direction definitions, color maps, icons, Ojibwe names, act mappings |
 | `queries` | Semantic query helpers — traversal, Wilson alignment, OCAP® compliance |
+| `stc-contract` | The shared structural tension chart contract: COAIA Narrative's chart records, their schemas, and the wheel's chart document mapped onto them (0.31.0) |
 
 ## Installation
 
@@ -136,6 +137,61 @@ replaced, whose voice the record carries and which fields are that voice's
 words. `correctionStanding()` answers who may make a correction, and
 `foldCorrections()` reads a record with its corrections applied. Spec:
 `rispecs/record-corrections.spec.md`.
+
+### Shared structural tension chart contract (0.31.0, #199)
+
+One chart contract for Medicine Wheel, COAIA Narrative, Asterion and the factory.
+It is COAIA Narrative's working schema (avadisabelle/coaia-narrative at `618016b`,
+read contract version 2), published here as it is: a chart store is JSONL, a
+chart is a set of entity records (`structural_tension_chart`, `desired_outcome`,
+`current_reality`, `action_step`) joined by the naming scheme `<chartId>_chart`,
+`<chartId>_desired_outcome`, `<chartId>_current_reality`, by metadata
+(`chartId`, `dueDate`, `completionStatus`, `parentChart`, `parentActionStep`,
+`level`, `delayedResolution`) and by relation records (`contains`,
+`creates_tension_with`, `advances_toward`). `STC_CONTRACT_VERSION` is 1.
+
+```typescript
+import { parseStore, getWork, checkChartStore } from '@medicine-wheel/ontology-core/stc-contract';
+// or, from the package root: import { stc } from '@medicine-wheel/ontology-core'; stc.parseStore(...)
+
+const store = parseStore(jsonl);          // tolerant: a bad line is skipped and counted
+const work = getWork(store, chartId);     // flat steps and telescoped children, each counted once
+const check = checkChartStore(store);     // every chart has its parts, every record its schema
+```
+
+- **Records and reading** (`stc-records`): entity kinds, relation types, the naming
+  scheme, classification (the legacy top-level `type:"narrative_beat"` dialect
+  included), `parseStore`, and the selectors that say what a chart holds:
+  `getFlatActionSteps`, `getChildCharts`, `getTelescopedSteps`, `getWork`,
+  `isChartComplete`, `getMmotEvaluations`, `getMmotBeats`.
+- **Lifecycle**: `CREATING_PHASES` (germination, assimilation, completion),
+  `MMOT_PHASES`, `stepStatusOf` (the wheel's four step words, derived from the
+  shared fields first), `derivedPhase`, `openDelayOf`, `DELAY_OUTCOMES`.
+- **Schemas** (`stc-schemas`): one Zod schema per chart entity kind, the delay,
+  session and follow-up prompt records, and `checkChartStore`. Every object schema
+  passes unknown keys through, so a record parses to itself.
+- **Extension points**: metadata is open. COAIA's narrative beat metadata
+  (`NarrativeBeatExtension`) and MMOT trail (`mmotEvaluations`) are named and kept,
+  never interpreted. The wheel's own fields with no COAIA counterpart (direction,
+  ceremonies_linked, progress, a step's current reality…) live under
+  `metadata.medicineWheel`.
+- **The wheel's chart document** (`stc-wheel`): `wheelChartToRecords` and
+  `wheelChartsToStore` map what `/api/charts` and the MCP's structural tension
+  tools persist onto the records; `wheelChartFromStore` and `wheelChartsFromStore`
+  map back. Wheel → records → wheel returns the same document. A COAIA chart read
+  in the wheel's shape passes `StructuralTensionChartSchema`; what that shape
+  cannot hold (narrative beats, the MMOT trail, a step's progress observations)
+  stays in the records. The field-by-field table is at the top of `src/stc-wheel.ts`.
+  `delayedResolutionToRecord` and `delayedResolutionFromRecord` convert the delay
+  between the wheel's snake_case and the records' camelCase, exactly.
+
+Nothing in it does I/O or imports a runtime. The dependency runs COAIA →
+ontology-core. The wheel's server, API and store are unchanged by it.
+
+Fixtures ship with the package: `fixtures/stc/coaia-store.jsonl` (a COAIA store
+with nested charts, flat steps, a legacy beat, delays, MMOT and unknown metadata)
+and `fixtures/stc/wheel-charts.json` (three wheel charts, a legacy one included),
+importable as `@medicine-wheel/ontology-core/fixtures/stc/<file>`.
 
 ### Design systems and drawings
 

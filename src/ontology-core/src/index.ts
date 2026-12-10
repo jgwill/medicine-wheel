@@ -171,6 +171,11 @@ export {
 // ── RDF Interop Adapter (OPTIONAL — the kinship graph is primary) ───────────
 // RDF/OWL is no longer the backbone; it is an optional serialization adapter.
 export * as rdfInterop from './rdf-interop';
+
+// ── Shared structural tension chart contract (0.31.0, jgwill/medicine-wheel#199) ──
+// COAIA Narrative's chart records, their schemas, and the wheel's chart document
+// mapped onto them. Also importable alone: '@medicine-wheel/ontology-core/stc-contract'.
+export * as stc from './stc-contract';
 // Back-compat named re-exports, now sourced from the adapter.
 export {
   RDF_NS, RDFS_NS, OWL_NS, SKOS_NS, PROV_NS, SHACL_NS,
