@@ -12,9 +12,12 @@ import {
   CREATING_PHASES,
   DELAY_OUTCOMES,
   ENTITY_TYPES,
+  MISSION_ENDINGS,
   chartIdOf,
   getCurrentReality,
   getDesiredOutcome,
+  missionProblems,
+  missionsOfChart,
 } from './stc-records';
 import type { ParsedStore, StoreEntity } from './stc-records';
 
@@ -51,6 +54,24 @@ export const DelayedResolutionRecordSchema = z.object({
   endedAt: z.string().optional(),
   endedBy: z.string().optional(),
   outcome: z.enum(DELAY_OUTCOMES).optional(),
+  endNote: z.string().optional(),
+}).passthrough();
+
+export const StewardRecordSchema = z.object({
+  personId: z.string().min(1),
+  name: z.string().optional(),
+  since: z.string().optional(),
+}).passthrough();
+
+export const MissionRecordSchema = z.object({
+  missionId: z.string().min(1),
+  startedAt: z.string(),
+  startedBy: z.string().optional(),
+  run: z.string().optional(),
+  session: SessionRecordSchema.optional(),
+  endedAt: z.string().optional(),
+  endedBy: z.string().optional(),
+  ending: z.enum(MISSION_ENDINGS).optional(),
   endNote: z.string().optional(),
 }).passthrough();
 
@@ -93,6 +114,10 @@ export const ChartMetadataSchema = z.object({
   github: GithubMetadataSchema.optional(),
   source: ProvenanceRecordSchema.optional(),
   mmotEvaluations: z.array(MmotEvaluationSchema).optional(),
+  steward: StewardRecordSchema.optional(),
+  coStewards: z.array(StewardRecordSchema).optional(),
+  mission: MissionRecordSchema.optional(),
+  missionHistory: z.array(MissionRecordSchema).optional(),
   medicineWheel: WheelExtensionSchema.optional(),
 }).passthrough();
 
@@ -201,12 +226,14 @@ export interface ChartStoreCheck {
  * Check a parsed store against the contract: each chart has its desired outcome and
  * current reality, each chart-kind entity passes its schema, each relation is a relation
  * record. Relation types outside RELATION_TYPES are allowed (COAIA writes wampum ones) and
- * not reported. Pure.
+ * not reported. A chart has at most one live Mission, its ended Missions carry their ending,
+ * oldest first, and no Mission sits on two charts (contract version 2). Pure.
  */
 export function checkChartStore(store: ParsedStore): ChartStoreCheck {
   const problems: string[] = [];
   if (store.skipped) problems.push(`${store.skipped} line(s) are not records of this contract`);
   let charts = 0;
+  const missionCharts = new Map<string, string>();
   for (const e of store.entities.values()) {
     const r = checkEntity(e);
     if (!r.ok) for (const p of r.problems) problems.push(`${e.name}: ${p}`);
@@ -215,6 +242,12 @@ export function checkChartStore(store: ParsedStore): ChartStoreCheck {
       const id = chartIdOf(e);
       if (!getDesiredOutcome(store, id)) problems.push(`${id}: no desired outcome`);
       if (!getCurrentReality(store, id)) problems.push(`${id}: no current reality`);
+      for (const p of missionProblems(e)) problems.push(`${id}: ${p}`);
+      for (const m of missionsOfChart(e)) {
+        const first = missionCharts.get(m.missionId);
+        if (first && first !== id) problems.push(`mission ${m.missionId} sits on ${first} and ${id}: a Mission never moves to another chart`);
+        else missionCharts.set(m.missionId, id);
+      }
     }
   }
   for (const rel of store.relations) {
@@ -227,3 +260,5 @@ export function checkChartStore(store: ParsedStore): ChartStoreCheck {
 export type ChartEntityRecord = z.infer<typeof ChartEntityRecordSchema>;
 export type ActionStepEntityRecord = z.infer<typeof ActionStepEntityRecordSchema>;
 export type ValidatedDelayedResolutionRecord = z.infer<typeof DelayedResolutionRecordSchema>;
+export type ValidatedMissionRecord = z.infer<typeof MissionRecordSchema>;
+export type ValidatedStewardRecord = z.infer<typeof StewardRecordSchema>;

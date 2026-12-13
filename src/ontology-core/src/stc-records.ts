@@ -29,6 +29,17 @@
  *   ceremonies_linked, progress, a step's own current reality…), owned by this repository.
  *
  * Bump `STC_CONTRACT_VERSION` when a shape changes in a way a reader must notice.
+ *
+ * VERSION 2 (2026-12-13): THE STEWARD AND THE MISSION
+ *
+ * Settled by Guillaume on 2026-12-13 (Miadi Episode 548): the intention is the chart, held by a
+ * steward, and only the steward says it is fulfilled (`completionStatus`). A Mission is one attempt
+ * at the chart's action steps. A chart has at most one live Mission (`metadata.mission`); an ended
+ * one (closed or declined) moves to `metadata.missionHistory`, oldest first, never overwritten, and
+ * the chart is free for a new Mission. Sent back for revision, a Mission stays the same live Mission.
+ * A Mission never moves to another chart. Two charts carried together are children of a parent
+ * chart (telescoping, above), and the parent completes through them (`getWork`, `derivedPhase`).
+ * The shape follows the delay's: a live record and its history on the same entity.
  */
 
 // ---------------------------------------------------------------------------
@@ -36,7 +47,7 @@
 // ---------------------------------------------------------------------------
 
 /** Bumped when a shape changes in a way a reader must notice. */
-export const STC_CONTRACT_VERSION = 1;
+export const STC_CONTRACT_VERSION = 2;
 
 /** The COAIA Narrative revision and read-contract version this contract was taken from. */
 export const STC_CONTRACT_BASELINE = {
@@ -117,6 +128,10 @@ export type StepStatus = (typeof STEP_STATUSES)[number];
 export const DELAY_OUTCOMES = ['rehydrated', 'released', 'resolved'] as const;
 export type DelayOutcome = (typeof DELAY_OUTCOMES)[number];
 
+/** How a Mission ends. Sent back for revision is not an ending: the same Mission stays live. */
+export const MISSION_ENDINGS = ['closed', 'declined'] as const;
+export type MissionEnding = (typeof MISSION_ENDINGS)[number];
+
 // ---------------------------------------------------------------------------
 // Naming scheme
 // ---------------------------------------------------------------------------
@@ -180,6 +195,43 @@ export interface DelayedResolutionRecord {
   endedAt?: string;
   endedBy?: string;
   outcome?: DelayOutcome | (string & {});
+  endNote?: string;
+  [key: string]: unknown;
+}
+
+/**
+ * A person who holds a chart: `metadata.steward` on the chart entity, and those who hold it
+ * with them in `metadata.coStewards`. The steward says when the chart is fulfilled. A Mission
+ * does the work; it does not hold the chart.
+ */
+export interface StewardRecord {
+  /** The person's id where they are named (a Miadi person id, a login…), stored as given. */
+  personId: string;
+  name?: string;
+  /** When they took the chart up. */
+  since?: string;
+  [key: string]: unknown;
+}
+
+/**
+ * One attempt at a chart's action steps. The live one is `metadata.mission` on the chart entity.
+ * When it ends it moves to `metadata.missionHistory`, oldest first, never overwritten, and the
+ * chart is free for a new Mission. A Mission belongs to the chart it began on.
+ */
+export interface MissionRecord {
+  /** The Mission's id where it was requested (e.g. `run_request:<uuid>`), stored as given. */
+  missionId: string;
+  startedAt: string;
+  /** Who asked for it. */
+  startedBy?: string;
+  /** The run it came from, as the system that runs it names it (a factory run request, a brief), stored as given. */
+  run?: string;
+  /** The session doing the work. */
+  session?: SessionRecord;
+  endedAt?: string;
+  endedBy?: string;
+  /** How it ended. Absent while it is live. */
+  ending?: MissionEnding | (string & {});
   endNote?: string;
   [key: string]: unknown;
 }
@@ -273,6 +325,14 @@ export interface ChartMetadata extends NarrativeBeatExtension {
   source?: ProvenanceRecord;
   mmotEvaluations?: MmotEvaluation[];
   elementsOfPerformance?: Array<{ description: string; type: 'DESIGN' | 'EXECUTION' | (string & {}) }>;
+  /** Who holds the chart and says it is fulfilled. */
+  steward?: StewardRecord;
+  /** Those who hold it with the steward. */
+  coStewards?: StewardRecord[];
+  /** The live Mission. At most one. */
+  mission?: MissionRecord;
+  /** The Missions that ended, oldest first. */
+  missionHistory?: MissionRecord[];
   medicineWheel?: WheelChartExtension;
   [key: string]: unknown;
 }
@@ -608,6 +668,93 @@ export function getMmotEvaluations(chart: StoreEntity | undefined): MmotEvaluati
 export function openDelayOf(step: StoreEntity | undefined): DelayedResolutionRecord | undefined {
   const d = meta(step)['delayedResolution'];
   return isObject(d) && !d['endedAt'] ? (d as DelayedResolutionRecord) : undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Stewardship and Missions (contract version 2)
+// ---------------------------------------------------------------------------
+
+const records = <T>(v: unknown): T[] => (Array.isArray(v) ? (v.filter(isObject) as T[]) : []);
+
+/** A chart's steward and co-stewards. */
+export function stewardsOf(chart: StoreEntity | undefined): { steward?: StewardRecord; coStewards: StewardRecord[] } {
+  const m = meta(chart);
+  return {
+    ...(isObject(m['steward']) ? { steward: m['steward'] as StewardRecord } : {}),
+    coStewards: records<StewardRecord>(m['coStewards']),
+  };
+}
+
+/** Whether a Mission record says it ended. */
+export const missionEnded = (m: MissionRecord): boolean => Boolean(m.ending || m.endedAt);
+
+/** The Mission live on a chart: `metadata.mission` while it has not ended. */
+export function liveMissionOf(chart: StoreEntity | undefined): MissionRecord | undefined {
+  const m = meta(chart)['mission'];
+  return isObject(m) && !missionEnded(m as MissionRecord) ? (m as MissionRecord) : undefined;
+}
+
+/** The Missions of a chart that ended, oldest first. */
+export function missionHistoryOf(chart: StoreEntity | undefined): MissionRecord[] {
+  return records<MissionRecord>(meta(chart)['missionHistory']);
+}
+
+/** Every Mission of a chart, oldest first: those that ended, then the live one. */
+export function missionsOfChart(chart: StoreEntity | undefined): MissionRecord[] {
+  const live = liveMissionOf(chart);
+  return live ? [...missionHistoryOf(chart), live] : missionHistoryOf(chart);
+}
+
+/** What breaks the Mission rules on one chart entity: empty when they hold. */
+export function missionProblems(chart: StoreEntity): string[] {
+  const m = meta(chart);
+  const problems: string[] = [];
+  const live = m['mission'];
+  if (live !== undefined) {
+    if (!isObject(live)) problems.push('mission: not a Mission record');
+    else if (missionEnded(live as MissionRecord)) problems.push(`mission: ${String(live['missionId'])} has ended, so it belongs in missionHistory`);
+  }
+  const history = Array.isArray(m['missionHistory']) ? (m['missionHistory'] as unknown[]) : [];
+  history.forEach((h, i) => {
+    if (isObject(h) && !(h as MissionRecord).ending) problems.push(`missionHistory.${i}: ${String(h['missionId'])} has no ending (closed or declined)`);
+  });
+  const ids = missionsOfChart(chart).map(x => x.missionId);
+  for (const id of new Set(ids)) if (ids.filter(x => x === id).length > 1) problems.push(`mission ${id} appears more than once`);
+  const starts = missionHistoryOf(chart).map(x => x.startedAt);
+  if (starts.some((t, i) => i > 0 && typeof t === 'string' && typeof starts[i - 1] === 'string' && t < starts[i - 1])) {
+    problems.push('missionHistory: not oldest first');
+  }
+  return problems;
+}
+
+/** A chart's metadata with a Mission begun on it, or why it cannot begin: another Mission is live. Pure. */
+export function beginMission<M extends Record<string, unknown>>(
+  metadata: M,
+  mission: MissionRecord,
+): { metadata: M & { mission: MissionRecord } } | { refused: string } {
+  const live = metadata['mission'];
+  if (isObject(live) && !missionEnded(live as MissionRecord)) {
+    return { refused: `${String(live['missionId'])} is live on this chart. A chart has one live Mission; it ends closed or declined before another begins.` };
+  }
+  if (missionEnded(mission)) return { refused: `${mission.missionId} has already ended; a Mission begins live.` };
+  const history = records<MissionRecord>(metadata['missionHistory']);
+  if (history.some(h => h.missionId === mission.missionId)) return { refused: `${mission.missionId} already ended on this chart.` };
+  return { metadata: { ...metadata, mission } };
+}
+
+/**
+ * A chart's metadata with its live Mission ended: it moves to `missionHistory` with how it ended,
+ * and `mission` is removed. Sent back for revision is not an ending; leave the Mission live. Pure.
+ */
+export function endMission<M extends Record<string, unknown>>(
+  metadata: M,
+  end: { ending: MissionEnding; endedAt: string; endedBy?: string; endNote?: string },
+): { metadata: Omit<M, 'mission'> & { missionHistory: MissionRecord[] } } | { refused: string } {
+  const live = metadata['mission'];
+  if (!isObject(live) || missionEnded(live as MissionRecord)) return { refused: 'No Mission is live on this chart.' };
+  const { mission: _ended, ...rest } = metadata;
+  const ended: MissionRecord = { ...(live as MissionRecord), ...end };
+  return { metadata: { ...rest, missionHistory: [...records<MissionRecord>(metadata['missionHistory']), ended] } };
 }
 
 /**

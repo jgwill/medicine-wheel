@@ -23,7 +23,7 @@ This package is the **single source of truth** for the Medicine Wheel data model
 | `schemas` | Zod validation schemas for runtime data integrity |
 | `constants` | Direction definitions, color maps, icons, Ojibwe names, act mappings |
 | `queries` | Semantic query helpers — traversal, Wilson alignment, OCAP® compliance |
-| `stc-contract` | The shared structural tension chart contract: COAIA Narrative's chart records, their schemas, and the wheel's chart document mapped onto them (0.31.0) |
+| `stc-contract` | The shared structural tension chart contract: COAIA Narrative's chart records, their schemas, and the wheel's chart document mapped onto them (0.31.0); a chart's steward and its Missions (0.32.0) |
 
 ## Installation
 
@@ -148,7 +148,8 @@ chart is a set of entity records (`structural_tension_chart`, `desired_outcome`,
 `<chartId>_desired_outcome`, `<chartId>_current_reality`, by metadata
 (`chartId`, `dueDate`, `completionStatus`, `parentChart`, `parentActionStep`,
 `level`, `delayedResolution`) and by relation records (`contains`,
-`creates_tension_with`, `advances_toward`). `STC_CONTRACT_VERSION` is 1.
+`creates_tension_with`, `advances_toward`). `STC_CONTRACT_VERSION` is 2 since
+0.32.0, which added the steward and the Mission.
 
 ```typescript
 import { parseStore, getWork, checkChartStore } from '@medicine-wheel/ontology-core/stc-contract';
@@ -167,8 +168,23 @@ const check = checkChartStore(store);     // every chart has its parts, every re
 - **Lifecycle**: `CREATING_PHASES` (germination, assimilation, completion),
   `MMOT_PHASES`, `stepStatusOf` (the wheel's four step words, derived from the
   shared fields first), `derivedPhase`, `openDelayOf`, `DELAY_OUTCOMES`.
+- **The steward and the Mission** (0.32.0, contract version 2): the intention is
+  the chart, held by its steward (`metadata.steward`, with `metadata.coStewards`),
+  and only the steward says it is fulfilled (`completionStatus`). A Mission is one
+  attempt at the chart's action steps: `metadata.mission` is the live one, with the
+  session doing it (`session`) and the run it came from (`run`). When it ends,
+  `closed` or `declined` (`MISSION_ENDINGS`), it moves to `metadata.missionHistory`,
+  oldest first, never overwritten, and the chart is free for a new Mission. Sent
+  back for revision, it stays the same live Mission. Readers: `stewardsOf`,
+  `liveMissionOf`, `missionHistoryOf`, `missionsOfChart`, `missionProblems`. Pure
+  transitions: `beginMission` (refused while one is live) and `endMission`.
+  `checkChartStore` reports a live Mission that has ended, an ended one with no
+  ending, a history out of order, and a Mission on two charts. Two charts carried
+  together are children of a parent chart, which completes through them
+  (`getWork`, `isChartComplete`). The wheel's chart document does not hold the
+  steward or the Mission yet: they stay in the records.
 - **Schemas** (`stc-schemas`): one Zod schema per chart entity kind, the delay,
-  session and follow-up prompt records, and `checkChartStore`. Every object schema
+  session, follow-up prompt, steward and Mission records, and `checkChartStore`. Every object schema
   passes unknown keys through, so a record parses to itself.
 - **Extension points**: metadata is open. COAIA's narrative beat metadata
   (`NarrativeBeatExtension`) and MMOT trail (`mmotEvaluations`) are named and kept,
@@ -189,8 +205,10 @@ Nothing in it does I/O or imports a runtime. The dependency runs COAIA →
 ontology-core. The wheel's server, API and store are unchanged by it.
 
 Fixtures ship with the package: `fixtures/stc/coaia-store.jsonl` (a COAIA store
-with nested charts, flat steps, a legacy beat, delays, MMOT and unknown metadata)
-and `fixtures/stc/wheel-charts.json` (three wheel charts, a legacy one included),
+with nested charts, flat steps, a legacy beat, delays, MMOT and unknown metadata),
+`fixtures/stc/wheel-charts.json` (three wheel charts, a legacy one included)
+and `fixtures/stc/missions.jsonl` (a parent chart and two children carried together,
+with a steward, a co-steward, a live Mission and ended ones),
 importable as `@medicine-wheel/ontology-core/fixtures/stc/<file>`.
 
 ### Design systems and drawings

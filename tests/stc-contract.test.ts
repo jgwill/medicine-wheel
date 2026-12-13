@@ -15,6 +15,7 @@ import { StructuralTensionChartSchema } from '../src/ontology-core/src/schemas';
 const FIX = resolve(process.cwd(), 'src/ontology-core/fixtures/stc');
 const coaiaRaw = readFileSync(`${FIX}/coaia-store.jsonl`, 'utf8');
 const wheelCharts: C.WheelChart[] = JSON.parse(readFileSync(`${FIX}/wheel-charts.json`, 'utf8'));
+const missionsRaw = readFileSync(`${FIX}/missions.jsonl`, 'utf8');
 
 const A = 'chart_1767399970220';
 const B = 'chart_1767400242366';
@@ -46,7 +47,7 @@ function semantics(s: C.ParsedStore, id: string) {
 
 describe('the contract', () => {
   it('is versioned and names the COAIA revision it was taken from', () => {
-    expect(C.STC_CONTRACT_VERSION).toBe(1);
+    expect(C.STC_CONTRACT_VERSION).toBe(2);
     expect(C.STC_CONTRACT_BASELINE).toMatchObject({ repository: 'avadisabelle/coaia-narrative', commit: '618016b', contractVersion: 2 });
   });
 
@@ -253,6 +254,99 @@ describe("COAIA charts in the wheel's shape", () => {
     const back = C.wheelChartsToStore(C.wheelChartsFromStore(s));
     for (const id of C.listChartIds(s)) {
       expect(semantics(back, id)).toEqual(semantics(s, id));
+    }
+  });
+});
+
+describe('the steward and the Mission (contract version 2)', () => {
+  const P = 'chart_1797199000000';
+  const MA = 'chart_1797199000001';
+  const MB = 'chart_1797199000002';
+  const s = C.parseStore(missionsRaw);
+  const chart = (id: string) => C.getChartEntity(s, id)!;
+
+  it('conforms, and every record parses to itself, unknown keys on a Mission included', () => {
+    expect(C.checkChartStore(s)).toMatchObject({ conforms: true, charts: 3, skipped: 0, problems: [] });
+    for (const line of missionsRaw.trim().split('\n')) {
+      const record = JSON.parse(line);
+      if (record.type === 'relation') continue;
+      const schema = (C.CHART_ENTITY_SCHEMAS as Record<string, { parse(v: unknown): unknown }>)[record.entityType] ?? C.EntityRecordSchema;
+      expect(schema.parse(record)).toEqual(record);
+    }
+    expect((C.liveMissionOf(chart(MA)) as any)['x-future-key']).toEqual({ kept: true });
+  });
+
+  it('reads who holds a chart: its steward and co-stewards', () => {
+    expect(C.stewardsOf(chart(P))).toEqual({
+      steward: { personId: 'person-steward-0001', name: 'The steward', since: '2026-12-13T15:00:00.000Z' },
+      coStewards: [{ personId: 'person-costeward-0002', name: 'A co-steward', since: '2026-12-13T15:05:00.000Z' }],
+    });
+    expect(C.stewardsOf(chart(MB)).steward?.personId).toBe('person-costeward-0002');
+    expect(C.stewardsOf(undefined)).toEqual({ coStewards: [] });
+  });
+
+  it('reads the live Mission, with its session and run, and the ended ones oldest first', () => {
+    const live = C.liveMissionOf(chart(MA))!;
+    expect(live.missionId).toBe('run_request:00000000-0000-4000-8000-000000000004');
+    expect(live.session?.sessionId).toBe('00000000-0000-4000-8000-00000000000a');
+    expect(live.run).toBe('run_request:00000000-0000-4000-8000-000000000004');
+    expect(C.missionHistoryOf(chart(MA)).map(m => m.ending)).toEqual(['declined', 'closed']);
+    expect(C.missionsOfChart(chart(MA)).map(m => m.missionId.split(':')[0])).toEqual(['run_request', 'work_proposal', 'run_request']);
+    expect(C.liveMissionOf(chart(MB))).toBeUndefined();
+    expect(C.missionHistoryOf(chart(MB))).toHaveLength(1);
+  });
+
+  it('lets a parent complete only through its children: the steward fulfilled one, not the other', () => {
+    expect(C.isComplete(chart(MB))).toBe(true);
+    expect(C.isComplete(chart(MA))).toBe(false);
+    const work = C.getWork(s, P);
+    expect(work.map(w => [w.childChartId, w.completed])).toEqual([[MA, false], [MB, true]]);
+    expect(C.isChartComplete(s, P)).toBe(false);
+    expect(C.derivedPhase(work)).toBe('assimilation');
+  });
+
+  it('begins a Mission only when none is live, and ends it into the history, never overwriting', () => {
+    const m = chart(MA).metadata as Record<string, unknown>;
+    const next = { missionId: 'run_request:00000000-0000-4000-8000-000000000006', startedAt: '2026-12-13T19:00:00.000Z' };
+    expect(C.beginMission(m, next)).toEqual({ refused: expect.stringContaining('run_request:00000000-0000-4000-8000-000000000004 is live') });
+
+    const ended = C.endMission(m, { ending: 'declined', endedAt: '2026-12-13T18:30:00.000Z', endedBy: 'person-steward-0001' });
+    if (!('metadata' in ended)) throw new Error(ended.refused);
+    expect('mission' in ended.metadata).toBe(false);
+    expect(ended.metadata.missionHistory.map(x => x.ending)).toEqual(['declined', 'closed', 'declined']);
+    expect(ended.metadata.missionHistory[2].session?.sessionId).toBe('00000000-0000-4000-8000-00000000000a');
+    expect(m.mission).toBeDefined(); // pure: the input is unchanged
+
+    const begun = C.beginMission(ended.metadata, next);
+    if (!('metadata' in begun)) throw new Error(begun.refused);
+    expect(C.liveMissionOf({ name: `${MA}_chart`, entityType: 'structural_tension_chart', metadata: begun.metadata })?.missionId).toBe(next.missionId);
+    expect(C.beginMission(ended.metadata, { ...next, missionId: 'work_proposal:00000000-0000-4000-8000-000000000002' })).toEqual({ refused: expect.stringContaining('already ended') });
+    expect(C.endMission(ended.metadata, { ending: 'closed', endedAt: '2026-12-13T20:00:00.000Z' })).toEqual({ refused: 'No Mission is live on this chart.' });
+  });
+
+  it('says why a store breaks the Mission rules', () => {
+    const edit = (id: string, f: (m: Record<string, any>) => void) => {
+      const t = C.parseStore(missionsRaw);
+      f(C.getChartEntity(t, id)!.metadata as Record<string, any>);
+      return C.checkChartStore(t);
+    };
+    const endedLive = edit(MA, m => { m.mission.ending = 'closed'; });
+    expect(endedLive.conforms).toBe(false);
+    expect(endedLive.problems).toContain(`${MA}: mission: run_request:00000000-0000-4000-8000-000000000004 has ended, so it belongs in missionHistory`);
+    expect(edit(MA, m => { delete m.missionHistory[0].ending; }).problems)
+      .toContain(`${MA}: missionHistory.0: run_request:00000000-0000-4000-8000-000000000001 has no ending (closed or declined)`);
+    expect(edit(MA, m => { m.missionHistory.reverse(); }).problems).toContain(`${MA}: missionHistory: not oldest first`);
+    expect(edit(MB, m => { m.mission = { missionId: 'run_request:00000000-0000-4000-8000-000000000004', startedAt: '2026-12-13T17:30:00.000Z' }; }).problems)
+      .toContain(`mission run_request:00000000-0000-4000-8000-000000000004 sits on ${MA} and ${MB}: a Mission never moves to another chart`);
+    expect(edit(MA, m => { m.mission.ending = 'revised'; }).problems.some(p => p.includes('ending'))).toBe(true);
+  });
+
+  it('leaves a version 1 store as it was: the COAIA fixture has no steward or Mission and still conforms', () => {
+    const v1 = C.parseStore(coaiaRaw);
+    expect(C.checkChartStore(v1).conforms).toBe(true);
+    for (const id of C.listChartIds(v1)) {
+      expect(C.liveMissionOf(C.getChartEntity(v1, id))).toBeUndefined();
+      expect(C.missionHistoryOf(C.getChartEntity(v1, id))).toEqual([]);
     }
   });
 });

@@ -16,5 +16,11 @@ the fixture, every id keeps the shape the writers produce.
   issue; its sub-chart; and a legacy chart whose steps carry `completed` and no status, with the
   phase `current_reality` the chart API writes by default.
 
+- `missions.jsonl` (contract version 2) is a parent chart whose two steps telescope into two
+  child charts carried together. The parent names a steward and a co-steward. The first child
+  has a declined Mission and one closed by its final report in `missionHistory`, oldest first,
+  and a live `mission` with the session doing it and the run it came from. The second child's
+  one Mission closed and its steward marked it fulfilled. An unknown key rides on the live Mission.
+
 The package ships them, so a consumer can test against the same files:
 `@medicine-wheel/ontology-core/fixtures/stc/<file>`.
