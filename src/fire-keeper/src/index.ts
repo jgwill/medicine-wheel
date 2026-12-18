@@ -72,7 +72,29 @@ export type {
   HumanDecisionResult,
   EscalationResult,
   CircleReviewResult,
+  ActFacts,
+  WhoseAct,
 } from './decisions.js';
+
+// ── Rulings ─────────────────────────────────────────────────────────────────
+
+export {
+  RulingsStore,
+  createRuling,
+  rulingToLine,
+  parseRulings,
+  RULING_VERDICTS,
+  RULING_SOURCES,
+  RULINGS_TO_CALIBRATE,
+} from './rulings.js';
+export type {
+  Ruling,
+  RulingInput,
+  RulingVerdict,
+  RulingSource,
+  DecidedOutcome,
+  RulingAgreement,
+} from './rulings.js';
 
 // ── Check-Back Protocol ─────────────────────────────────────────────────────
 

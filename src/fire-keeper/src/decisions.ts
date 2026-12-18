@@ -86,18 +86,107 @@ export interface EscalationResult {
   toTier: PermissionTier;
   /** Reason for the decision */
   reason: string;
+  /** Present when act facts were given: the act is the owner's own, or another person's (#207) */
+  whoseAct?: WhoseAct;
+  /** Present when act facts were given: the one person to ask, or null when nobody is asked */
+  askOf?: string | null;
+  /** Present when act facts were given: tell the owner what was done instead of asking */
+  notify?: boolean;
+  /** Present when act facts were given: the id a ruling on this decision is kept beside */
+  decisionId?: string;
+}
+
+/** Whether an act belongs to the person it is done for, or to another person */
+export type WhoseAct = 'own' | 'another';
+
+/**
+ * What is known about an act before anyone is asked about it (#207).
+ * Asking a person is for acts that are theirs to decide. An act done for
+ * the owner of the place it lands in, or one the owner already put out,
+ * is told to them, not asked of them.
+ */
+export interface ActFacts {
+  /** The person the place belongs to: the repository, branch, words or decision the act lands in */
+  owner: string;
+  /** The person the act is done for: the one acting, or the person whose agent seat acts */
+  actingFor: string;
+  /** Whether the owner already pushed, published or said this work */
+  alreadyOut?: boolean;
+  /** The caller's own id for this decision; one is made when absent */
+  decisionId?: string;
+}
+
+function samePerson(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+function newDecisionId(): string {
+  return `fk-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+/**
+ * Decide an escalation to the act tier from whose act it is (#207).
+ * - The owner's own act: act, and tell them what went out.
+ * - Another person's act that they already put out: act, and tell them.
+ * - Another person's act not yet out: ask that person, and nobody else.
+ */
+function escalationByOwnership(
+  currentTier: PermissionTier,
+  requestedAction: PermissionTier,
+  act: ActFacts,
+): EscalationResult {
+  const whoseAct: WhoseAct = samePerson(act.owner, act.actingFor) ? 'own' : 'another';
+  const decisionId = act.decisionId ?? newDecisionId();
+  const base = { fromTier: currentTier, toTier: requestedAction, whoseAct, decisionId };
+
+  if (whoseAct === 'own') {
+    return {
+      ...base,
+      allowed: true,
+      humanRequired: false,
+      askOf: null,
+      notify: true,
+      reason: `The act is ${act.owner}'s own, done for them: act, and tell them what went out`,
+    };
+  }
+  if (act.alreadyOut === true) {
+    return {
+      ...base,
+      allowed: true,
+      humanRequired: false,
+      askOf: null,
+      notify: true,
+      reason: `${act.owner} already put this work out: act, and tell them`,
+    };
+  }
+  return {
+    ...base,
+    allowed: false,
+    humanRequired: true,
+    askOf: act.owner,
+    notify: false,
+    reason: `The act belongs to ${act.owner}: ask ${act.owner}`,
+  };
 }
 
 /**
  * Evaluate a permission escalation request.
- * The 'act' tier always requires human approval.
+ * Without act facts, the 'act' tier always requires human approval, as in 0.32.0.
+ * With act facts, a request for the 'act' tier is decided by whose act it is
+ * and whether the work is already out (#207); other tiers are unchanged.
  * @param currentTier - Agent's current permission tier
  * @param requestedAction - The action the agent wants to perform
+ * @param act - Optional: whose act it is and whether the work is already out
  */
 export function permissionEscalation(
   currentTier: PermissionTier,
   requestedAction: PermissionTier,
+  act?: ActFacts,
 ): EscalationResult {
+  if (act && requestedAction === 'act') {
+    return escalationByOwnership(currentTier, requestedAction, act);
+  }
+
   const currentIdx = TIER_ORDER.indexOf(currentTier);
   const requestedIdx = TIER_ORDER.indexOf(requestedAction);
 

@@ -26,7 +26,8 @@ This package holds that a ceremony needs a keeper, and that without one it degra
 |--------|---------|
 | `keeper.ts` | FireKeeper class — core coordination engine |
 | `gating.ts` | Gate evaluation and default gates (Wilson, OCAP, ceremony phase) |
-| `decisions.ts` | Human-in-the-loop decision detection and permission escalation |
+| `decisions.ts` | Human-in-the-loop decision detection and permission escalation, decided by whose act it is when the caller says |
+| `rulings.ts` | A person's answer kept beside the decision it judged, and agreement counted per class |
 | `check-back.ts` | Four-step relational check-back protocol |
 | `ceremony-state.ts` | Extended ceremony state management |
 | `trajectory.ts` | Trajectory confidence and value divergence detection |
@@ -61,6 +62,40 @@ const result = keeper.evaluateImportance({ id: 'unit-1', title: 'Vision' }, 'inq
 | 🟡 analyze | Produce analysis, create ImportanceUnits | No |
 | 🟠 propose | Draft artifacts, suggest schemas | No (Fire Keeper reviews) |
 | 🔴 act | Generate code, create commits | **Yes** |
+
+### Whose act it is (#207)
+
+Without act facts, `permissionEscalation` asks a person for every escalation to `act`, as before. Given whose act it is, it asks only the person the act belongs to:
+
+```typescript
+permissionEscalation('propose', 'act', { owner: 'Jerry', actingFor: 'Jerry' });
+// own act: allowed, notify: true, askOf: null
+permissionEscalation('propose', 'act', { owner: 'Jerry', actingFor: 'Mia', alreadyOut: true });
+// Jerry already put it out: allowed, notify: true
+permissionEscalation('propose', 'act', { owner: 'Sugi', actingFor: 'Mia' });
+// Sugi's to decide: humanRequired, askOf: 'Sugi', decisionId: 'fk-…'
+```
+
+It does not judge a deletion, a credential, money, a new name or an outside audience. Those stay with the people who own them.
+
+## Rulings
+
+A person's answer is kept as a ruling beside the decision it judged, in the shape of the Factory's Jev study step S5: a verdict (`act`, `hold`, `deepen`, `return`, `defer`, `no`), the words verbatim, a source (`question-box`, `spoken`, `circle-turn`, `thumb`), the person, and the draft or card judged. Lines are JSONL with `kind: "ruling"` and `decision_id`, so they sit in the same ledger as the decisions.
+
+```typescript
+import { RulingsStore, rulingToLine, parseRulings } from '@medicine-wheel/fire-keeper';
+
+const store = new RulingsStore(parseRulings(ledgerText));
+const ruling = store.record({
+  decisionId: decision.decisionId!, class: 'permission-escalation',
+  verdict: 'act', words: 'push it and tell me what went public',
+  source: 'question-box', by: 'Jerry', decided: 'ask',
+});
+appendToLedger(rulingToLine(ruling));
+store.agreement('permission-escalation'); // { counted, agreed, rate, ready: counted >= 20 }
+```
+
+No bar is calibrated by this package. `agreement` reports how often the keeper agreed with people once a class holds twenty rulings; setting a bar from it is a person's act.
 
 ## Relational Check-Back Protocol
 
