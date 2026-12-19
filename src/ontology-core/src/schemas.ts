@@ -336,6 +336,26 @@ export const ActionStepSchema = z.object({
   delayed_resolution_history: z.array(DelayedResolutionSchema).optional(),
 });
 
+/** A person who holds a chart (stc contract version 2, in the wheel's snake_case). */
+export const ChartStewardSchema = z.object({
+  person_id: z.string().min(1),
+  name: z.string().optional(),
+  since: z.string().optional(),
+}).passthrough();
+
+/** One attempt at a chart's action steps (stc contract version 2, in the wheel's snake_case). */
+export const ChartMissionSchema = z.object({
+  mission_id: z.string().min(1),
+  started_at: z.string(),
+  started_by: z.string().optional(),
+  run: z.string().optional(),
+  session: AgentSessionRefSchema.optional(),
+  ended_at: z.string().optional(),
+  ended_by: z.string().optional(),
+  ending: z.enum(['closed', 'declined']).optional(),
+  end_note: z.string().optional(),
+}).passthrough();
+
 export const StructuralTensionChartSchema = z.object({
   id: z.string(),
   desired_outcome: z.string(),
@@ -356,6 +376,10 @@ export const StructuralTensionChartSchema = z.object({
   parent_chart_id: z.string().optional(),
   parent_action_step_id: z.string().optional(),
   level: z.number().int().min(0).optional(),
+  steward: ChartStewardSchema.optional(),
+  co_stewards: z.array(ChartStewardSchema).optional(),
+  mission: ChartMissionSchema.optional(),
+  mission_history: z.array(ChartMissionSchema).optional(),
   created_at: z.string(),
   updated_at: z.string(),
 });

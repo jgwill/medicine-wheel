@@ -350,3 +350,65 @@ describe('the steward and the Mission (contract version 2)', () => {
     }
   });
 });
+
+describe("the steward and the Missions on the wheel's document (#206)", () => {
+  const s = C.parseStore(missionsRaw);
+  const KEYS = ['steward', 'coStewards', 'mission', 'missionHistory'] as const;
+  const held = (store: C.ParsedStore, id: string) => {
+    const m = (C.getChartEntity(store, id)?.metadata ?? {}) as Record<string, unknown>;
+    return Object.fromEntries(KEYS.filter(k => k in m).map(k => [k, m[k]]));
+  };
+
+  it('go through the wheel shape and back without change, for every chart of the Mission fixture', () => {
+    const wheel = C.wheelChartsFromStore(s);
+    expect(wheel.length).toBeGreaterThan(2);
+    const back = C.parseStore(C.storeToJsonl(C.wheelChartsToStore(wheel)));
+    for (const id of C.listChartIds(s)) expect(held(back, id)).toEqual(held(s, id));
+    expect(C.checkChartStore(back).problems).toEqual([]);
+  });
+
+  it('are in snake_case on the document, pass its schema, and never land under medicineWheel', () => {
+    const wheel = C.wheelChartsFromStore(s);
+    const live = wheel.find(c => c.mission)!;
+    expect(live.mission).toHaveProperty('mission_id');
+    expect(live.mission).toHaveProperty('started_at');
+    expect(live.steward ?? live.mission_history).toBeDefined();
+    for (const c of wheel) expect(StructuralTensionChartSchema.safeParse({ ...c, direction: undefined }).success).toBe(true);
+    const ext = C.wheelChartToRecords(live).entities[0].metadata?.medicineWheel as Record<string, unknown> | undefined;
+    for (const k of ['steward', 'co_stewards', 'mission', 'mission_history']) expect(ext ?? {}).not.toHaveProperty(k);
+  });
+
+  const at = (n: number) => `2026-12-19T1${n}:00:00.000Z`;
+  const M = (n: number, more = {}) => ({ mission_id: `run_request:${n}`, started_at: at(n), ...more });
+  const ended = (n: number) => M(n, { ending: 'closed' as const, ended_at: at(n + 1) });
+  const base = { id: 'c1', steward: { person_id: 'p1' }, mission: M(2), mission_history: [ended(1)] };
+
+  it('a field that was not sent keeps its stored value; null removes a steward', () => {
+    expect(C.settleStewardship(base, {})).toEqual({ fields: { steward: base.steward, mission: base.mission, mission_history: base.mission_history } });
+    expect(C.settleStewardship(base, { steward: null })).toEqual({ fields: { mission: base.mission, mission_history: base.mission_history } });
+  });
+
+  it('a second live Mission is refused with the contract\'s words, and the live one can be ended and replaced in one save', () => {
+    expect(C.settleStewardship(base, { mission: M(3) })).toMatchObject({ kind: 'conflict', live_mission: 'run_request:2', refused: expect.stringContaining('run_request:2 is live on this chart') });
+    expect(C.settleStewardship(base, { mission: M(3), mission_history: [ended(1), ended(2)] })).toMatchObject({ fields: { mission: M(3), mission_history: [ended(1), ended(2)] } });
+    expect(C.settleStewardship(base, { mission_history: [ended(1), ended(2)] })).toEqual({ fields: { steward: base.steward, mission_history: [ended(1), ended(2)] } });
+  });
+
+  it('refuses an end with none live, a Mission dropped while live, and a changed or shortened history', () => {
+    const idle = { id: 'c1', mission_history: [ended(1)] };
+    expect(C.settleStewardship(idle, { mission_history: [ended(1), ended(2)] })).toEqual({ kind: 'conflict', refused: 'No Mission is live on this chart.' });
+    expect(C.settleStewardship(base, { mission: null })).toMatchObject({ kind: 'conflict', live_mission: 'run_request:2' });
+    expect(C.settleStewardship(base, { mission_history: [] })).toMatchObject({ kind: 'conflict' });
+    expect(C.settleStewardship(base, { mission_history: [{ ...ended(1), ending: 'declined' }] })).toMatchObject({ kind: 'conflict' });
+    expect(C.settleStewardship(base, { mission_history: [{ ...ended(1), end_note: 'rewritten' }] })).toMatchObject({ kind: 'conflict' });
+    const { mission_id, ...rest } = ended(1);
+    expect(C.settleStewardship(base, { mission_history: [{ ...rest, mission_id }] })).toHaveProperty('fields');
+    expect(C.settleStewardship(idle, { mission: M(2, { ending: 'closed' }) })).toMatchObject({ kind: 'conflict' });
+  });
+
+  it('refuses a Mission that sits on another chart, and a field of the wrong shape', () => {
+    expect(C.settleStewardship(undefined, { mission: M(2) }, [base])).toMatchObject({ kind: 'conflict', refused: expect.stringContaining('sits on c1') });
+    expect(C.settleStewardship(undefined, { mission: 'run_request:2' })).toMatchObject({ kind: 'invalid' });
+    expect(C.settleStewardship(undefined, { steward: { name: 'no id' } })).toMatchObject({ kind: 'invalid' });
+  });
+});

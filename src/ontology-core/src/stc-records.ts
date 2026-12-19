@@ -835,6 +835,43 @@ export function delayedResolutionToRecord(delay: unknown): DelayedResolutionReco
   return convertDelay(delay, DELAY_KEYS, SESSION_KEYS, FOLLOW_UP_KEYS, 'followUpPrompt') as DelayedResolutionRecord;
 }
 
+const STEWARD_KEYS: Record<string, string> = { person_id: 'personId' };
+const MISSION_KEYS: Record<string, string> = {
+  mission_id: 'missionId',
+  started_at: 'startedAt',
+  started_by: 'startedBy',
+  ended_at: 'endedAt',
+  ended_by: 'endedBy',
+  end_note: 'endNote',
+};
+
+function convertMission(value: unknown, missionMap: Record<string, string>, sessionMap: Record<string, string>): unknown {
+  if (!isObject(value)) return value;
+  const out = renameKeys(value, missionMap);
+  if (isObject(out.session)) out.session = renameKeys(out.session, sessionMap);
+  return out;
+}
+
+/** The wheel's snake_case steward (`ChartSteward` in ./types) as the shared record. Exact both ways. */
+export function stewardToRecord(steward: unknown): StewardRecord {
+  return (isObject(steward) ? renameKeys(steward, STEWARD_KEYS) : steward) as StewardRecord;
+}
+
+/** The shared steward record in the wheel's snake_case. Inverse of `stewardToRecord`. */
+export function stewardFromRecord(record: unknown): Record<string, unknown> {
+  return (isObject(record) ? renameKeys(record, invert(STEWARD_KEYS)) : record) as Record<string, unknown>;
+}
+
+/** The wheel's snake_case Mission (`ChartMission` in ./types) as the shared record. Exact both ways. */
+export function missionToRecord(mission: unknown): MissionRecord {
+  return convertMission(mission, MISSION_KEYS, SESSION_KEYS) as MissionRecord;
+}
+
+/** The shared Mission record in the wheel's snake_case. Inverse of `missionToRecord`. */
+export function missionFromRecord(record: unknown): Record<string, unknown> {
+  return convertMission(record, invert(MISSION_KEYS), invert(SESSION_KEYS)) as Record<string, unknown>;
+}
+
 /** The shared delay record in the wheel's snake_case. Inverse of `delayedResolutionToRecord`. */
 export function delayedResolutionFromRecord(record: unknown): Record<string, unknown> {
   return convertDelay(record, invert(DELAY_KEYS), invert(SESSION_KEYS), invert(FOLLOW_UP_KEYS), 'follow_up_prompt') as Record<string, unknown>;

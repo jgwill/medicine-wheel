@@ -55,3 +55,45 @@ describe("/api/charts chart-level fields", () => {
     expect(listed[0]).not.toHaveProperty("not_a_chart_field");
   });
 });
+
+describe("/api/charts steward and Missions (#206, rispecs/chart-stewardship.spec.md)", () => {
+  const post = (body: Record<string, unknown>) => charts.POST(new Request("http://wheel.test/api/charts", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  }));
+  const ID = "stc:east:206";
+  const base = { id: ID, desired_outcome: "o", current_reality: "r", direction: "east", action_steps: [] };
+  const steward = { person_id: "person-0001", name: "A steward" };
+  const one = { mission_id: "run_request:one", started_at: "2026-12-19T10:00:00.000Z", session: { session_id: "s1" } };
+  const two = { mission_id: "run_request:two", started_at: "2026-12-19T12:00:00.000Z" };
+  const oneEnded = { ...one, ending: "closed", ended_at: "2026-12-19T11:00:00.000Z", ended_by: "person-0001" };
+  const copies = async () => ((await (await charts.GET(new Request("http://wheel.test/api/charts"))).json()) as Array<{ id: string }>).filter((c) => c.id === ID).length;
+
+  it("keeps them, and a writer that does not send them does not drop them", async () => {
+    const res = await post({ ...base, steward, co_stewards: [{ person_id: "person-0002" }], mission: one });
+    expect(res.status).toBe(201);
+    expect((await res.json()).chart).toMatchObject({ steward, co_stewards: [{ person_id: "person-0002" }], mission: one });
+    const older = await (await post({ ...base, current_reality: "moved" })).json();
+    expect(older.chart).toMatchObject({ current_reality: "moved", steward, mission: one });
+  });
+
+  it("answers 409 to a second live Mission with the live one's id, and stores nothing", async () => {
+    const before = await copies();
+    const res = await post({ ...base, mission: two });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ live_mission: "run_request:one", error: expect.stringContaining("is live on this chart") });
+    expect(await copies()).toBe(before);
+  });
+
+  it("ends a Mission into the history, then answers 409 to an end with none live, and to the same Mission on another chart", async () => {
+    const ended = await (await post({ ...base, mission_history: [oneEnded] })).json();
+    expect(ended.chart.mission).toBeUndefined();
+    expect(ended.chart.mission_history).toEqual([oneEnded]);
+    expect((await post({ ...base, mission_history: [oneEnded, { ...two, ending: "closed", ended_at: "2026-12-19T13:00:00.000Z" }] })).status).toBe(409);
+    expect((await post({ ...base, id: "stc:east:207", mission: one })).status).toBe(409);
+    expect((await post({ ...base, mission: two })).status).toBe(201);
+  });
+
+  it("answers 400 to a steward with no person_id", async () => {
+    expect((await post({ ...base, steward: { name: "nobody" } })).status).toBe(400);
+  });
+});

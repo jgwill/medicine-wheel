@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import * as fs from "fs";
 import * as path from "path";
+import { settleStewardship, type WheelChart } from "@medicine-wheel/ontology-core/stc-contract";
 
 function getChartsFile(): string {
   const dataDir = process.env.MW_DATA_DIR ?? path.join(process.cwd(), ".mw", "store");
@@ -50,6 +51,21 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
 
+    // Every save appends a whole copy, so the last line of an id is the chart as
+    // stored. A Mission begins and ends inside such a copy: compare the two and
+    // refuse what the contract refuses (rispecs/chart-stewardship.spec.md). No
+    // await between this read and the append, so no other save comes between.
+    const newest = new Map<string, WheelChart>();
+    for (const c of readJsonl<WheelChart>(getChartsFile())) newest.set(c.id, c);
+    const stewardship = settleStewardship(newest.get(body.id), body, [...newest.values()].filter((c) => c.id !== body.id));
+    if ("refused" in stewardship) {
+      const { refused, kind, live_mission } = stewardship;
+      return NextResponse.json(
+        { error: refused, ...(live_mission ? { live_mission } : {}) },
+        { status: kind === "invalid" ? 400 : 409 },
+      );
+    }
+
     const chart = {
       id: body.id || crypto.randomUUID(),
       desired_outcome: body.desired_outcome,
@@ -73,6 +89,8 @@ export async function POST(request: Request) {
       ...(body.parent_action_step_id !== undefined ? { parent_action_step_id: body.parent_action_step_id } : {}),
       ...(body.level !== undefined ? { level: body.level } : {}),
       ...(body.due_date_history !== undefined ? { due_date_history: body.due_date_history } : {}),
+      // steward, co_stewards, mission, mission_history (#206).
+      ...stewardship.fields,
     };
 
     appendJsonl(getChartsFile(), chart);

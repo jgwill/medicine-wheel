@@ -23,7 +23,7 @@ This package is the **single source of truth** for the Medicine Wheel data model
 | `schemas` | Zod validation schemas for runtime data integrity |
 | `constants` | Direction definitions, color maps, icons, Ojibwe names, act mappings |
 | `queries` | Semantic query helpers — traversal, Wilson alignment, OCAP® compliance |
-| `stc-contract` | The shared structural tension chart contract: COAIA Narrative's chart records, their schemas, and the wheel's chart document mapped onto them (0.31.0); a chart's steward and its Missions (0.32.0) |
+| `stc-contract` | The shared structural tension chart contract: COAIA Narrative's chart records, their schemas, and the wheel's chart document mapped onto them (0.31.0); a chart's steward and its Missions (0.32.0), on the wheel's document too (0.34.0) |
 
 ## Installation
 
@@ -181,8 +181,7 @@ const check = checkChartStore(store);     // every chart has its parts, every re
   `checkChartStore` reports a live Mission that has ended, an ended one with no
   ending, a history out of order, and a Mission on two charts. Two charts carried
   together are children of a parent chart, which completes through them
-  (`getWork`, `isChartComplete`). The wheel's chart document does not hold the
-  steward or the Mission yet: they stay in the records.
+  (`getWork`, `isChartComplete`).
 - **Schemas** (`stc-schemas`): one Zod schema per chart entity kind, the delay,
   session, follow-up prompt, steward and Mission records, and `checkChartStore`. Every object schema
   passes unknown keys through, so a record parses to itself.
@@ -200,9 +199,16 @@ const check = checkChartStore(store);     // every chart has its parts, every re
   stays in the records. The field-by-field table is at the top of `src/stc-wheel.ts`.
   `delayedResolutionToRecord` and `delayedResolutionFromRecord` convert the delay
   between the wheel's snake_case and the records' camelCase, exactly.
+- **The steward and the Missions on the document** (0.34.0): `steward`,
+  `co_stewards`, `mission` and `mission_history`, converted by `stewardToRecord`,
+  `stewardFromRecord`, `missionToRecord` and `missionFromRecord`.
+  `settleStewardship(stored, sent, others)` says what a saved chart keeps of them
+  or why the save is refused, and `beginChartMission` and `endChartMission` apply
+  it to a chart in hand. `/api/charts` and the MCP tools use it. Contract:
+  `rispecs/chart-stewardship.spec.md`.
 
 Nothing in it does I/O or imports a runtime. The dependency runs COAIA →
-ontology-core. The wheel's server, API and store are unchanged by it.
+ontology-core.
 
 Fixtures ship with the package: `fixtures/stc/coaia-store.jsonl` (a COAIA store
 with nested charts, flat steps, a legacy beat, delays, MMOT and unknown metadata),

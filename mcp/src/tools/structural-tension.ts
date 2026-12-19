@@ -18,10 +18,17 @@
  * The follow-up prompt (0.26.0, Episode 297 feedback map V1 and V2): a delay
  * can name the prompt composed when it was chosen. At the date a talking circle
  * takes it up; what is rehydrated is that prompt, potentially with the session.
+ *
+ * Stewardship and Missions (jgwill/medicine-wheel#206): a chart names the person
+ * who holds it, the one Mission live on it and the Missions that ended. Contract:
+ * rispecs/chart-stewardship.spec.md; the rules are ontology-core's stc-contract.
  */
 
 import type { Tool } from "../types.js";
 import { store } from "../store.js";
+import { MISSION_ENDINGS, beginChartMission, endChartMission, settleStewardship } from "@medicine-wheel/ontology-core/stc-contract";
+import type { WheelChart } from "@medicine-wheel/ontology-core/stc-contract";
+import type { ChartMission, ChartSteward } from "@medicine-wheel/ontology-core";
 
 type StepStatus = 'pending' | 'in_progress' | 'completed' | 'delayed';
 
@@ -113,6 +120,11 @@ interface Chart {
   parent_chart_id?: string;
   parent_action_step_id?: string;
   level?: number;
+  /** Who holds the chart, and the Missions that work or worked on it. */
+  steward?: ChartSteward;
+  co_stewards?: ChartSteward[];
+  mission?: ChartMission;
+  mission_history?: ChartMission[];
   created_at: string;
   updated_at: string;
   phase: string;
@@ -391,6 +403,29 @@ function openDelayCounts(chart: Chart, now: number): { delayed_steps: number; ow
   }
   return { delayed_steps: delayed, owed_delays: owed };
 }
+
+/** Who holds a chart and which Missions work or worked on it, for a listing. Nothing when the chart names none. */
+function stewardshipOf(chart: Chart) {
+  return {
+    ...(chart.steward ? { steward: chart.steward } : {}),
+    ...(chart.co_stewards?.length ? { co_stewards: chart.co_stewards } : {}),
+    ...(chart.mission ? { mission: chart.mission } : {}),
+    ...(chart.mission_history?.length ? { mission_history: chart.mission_history } : {}),
+  };
+}
+
+/** A steward given as a person id or as `{ person_id, name?, since? }`. */
+function normalizeSteward(input: unknown): unknown {
+  const value = parseMaybeJson(input);
+  return typeof value === 'string' && value.trim() !== '' ? { person_id: value.trim() } : value;
+}
+
+/** The store's own refusal when the serving wheel answers 409, else undefined. */
+function storeRefusal(error: unknown): string | undefined {
+  return (error as { status?: number } | undefined)?.status === 409 ? (error as Error).message : undefined;
+}
+
+const NOT_KEPT = "The chart was saved but the store did not keep the field. A wheel app older than 0.34.0 drops a chart's steward and Missions; upgrade the app serving /api/charts.";
 
 // ── Tools ──────────────────────────────────────────────────────────────────
 
@@ -1388,6 +1423,7 @@ export function createStructuralTensionTools(targetStore: StructuralTensionStore
           next_action: next ? { id: next.id, title: next.title, status: next.status, due_date: next.due_date ?? null } : null,
           action_steps: steps.map(s => stepSummary(s, now)),
           ceremonies_linked: chart.ceremonies_linked.length,
+          ...stewardshipOf(chart),
           teaching: "Progress is not linear. The structure advances through maintained tension, not willpower.",
         };
       } catch (error) {
@@ -1430,6 +1466,9 @@ export function createStructuralTensionTools(targetStore: StructuralTensionStore
             updated_at: c.updated_at,
             ...(c.github_issue ? { github_issue: c.github_issue.ref } : {}),
             ...(c.status ? { status: c.status } : {}),
+            ...(c.steward ? { steward: c.steward } : {}),
+            ...(c.mission ? { mission: c.mission } : {}),
+            ...(c.mission_history?.length ? { missions_ended: c.mission_history.length } : {}),
             ...(c.parent_chart_id ? { parent_chart_id: c.parent_chart_id, parent_action_step_id: c.parent_action_step_id, level: c.level } : {}),
             action_steps: c.action_steps.map(s => {
               const delay = isOpen(s.delayed_resolution) ? s.delayed_resolution : undefined;
@@ -1635,6 +1674,165 @@ export function createStructuralTensionTools(targetStore: StructuralTensionStore
       } catch (error) {
         const errorMsg = error instanceof Error ? error.message : String(error);
         return { status: "error", message: `Failed to link chart to GitHub issue: ${errorMsg}` };
+      }
+    },
+  },
+  {
+    name: "set_chart_steward",
+    description: "Name the person who holds a chart, and optionally those who hold it with them. The steward says when the chart is fulfilled; a Mission does the work and does not hold the chart. Give a person id, or an object with person_id, name and since. The chart is read back after saving.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        chart_id: { type: "string", description: "ID of the chart" },
+        steward: { description: "The person id, or { person_id, name?, since? }. The id is stored as given." },
+        co_stewards: { type: "array", items: {}, description: "The whole list of co-stewards, each a person id or { person_id, name?, since? }. Left out, the list is unchanged; an empty list clears it." },
+      },
+      required: ["chart_id", "steward"],
+    },
+    handler: async (args) => {
+      try {
+        const steward = normalizeSteward(args.steward);
+        if (!steward) return refuse("steward_missing", "steward is required: a person id, or an object with person_id");
+        const coStewards = parseMaybeJson(args.co_stewards);
+        const chart = await loadChart(args.chart_id);
+        if (!chart) return { status: "not_found", message: `Chart ${args.chart_id} not found` };
+
+        const settled = settleStewardship(chart as unknown as WheelChart, {
+          steward,
+          ...(coStewards !== undefined ? { co_stewards: Array.isArray(coStewards) ? coStewards.map(normalizeSteward) : coStewards } : {}),
+        });
+        if ('refused' in settled) return refuse("steward_invalid", settled.refused);
+
+        const previous = chart.steward ?? null;
+        const next = { ...chart, ...settled.fields, updated_at: new Date().toISOString() };
+        await store.saveChart(next);
+        const reread = await loadChart(chart.id);
+        if (reread?.steward?.person_id !== settled.fields.steward?.person_id) {
+          return { status: "not_persisted", chart_id: chart.id, steward: settled.fields.steward, message: NOT_KEPT };
+        }
+        return { chart_id: chart.id, ...stewardshipOf(reread as Chart), previous_steward: previous };
+      } catch (error) {
+        const refused = storeRefusal(error);
+        if (refused) return refuse("store_refused", refused);
+        const errorMsg = error instanceof Error ? error.message : String(error);
+        return { status: "error", message: `Failed to name the chart's steward: ${errorMsg}` };
+      }
+    },
+  },
+  {
+    name: "begin_mission",
+    description: "Record that a Mission began on a chart: one attempt at its action steps. A chart has one live Mission, so this is refused (mission_live) while another is live, naming it, and refused when the Mission already ended here or sits on another chart. The Mission's id is the one its system issued, e.g. run_request:<uuid>; this tool records it and starts no work.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        chart_id: { type: "string", description: "ID of the chart" },
+        mission_id: { type: "string", description: "The Mission's id where it was requested, e.g. run_request:<uuid>. Stored as given." },
+        started_by: { type: "string", description: "Who asked for it" },
+        started_at: { type: "string", description: "When it began (ISO). Now when left out." },
+        run: { type: "string", description: "The run it came from, as the system that runs it names it" },
+        session: {
+          type: "object",
+          description: "The agent session doing the work",
+          properties: {
+            session_id: { type: "string" }, agent: { type: "string" }, host: { type: "string" }, cwd: { type: "string" }, tmux: { type: "string" },
+            resume_command: { type: "string" }, inventory_record: { type: "string" }, trace: { type: "string" }, rehydrate_with: { type: "string" },
+          },
+          required: ["session_id"],
+        },
+      },
+      required: ["chart_id", "mission_id"],
+    },
+    handler: async (args) => {
+      try {
+        const missionId = nonEmpty(args.mission_id);
+        if (!missionId) return refuse("mission_id_missing", "mission_id is required: the id the Mission has where it was requested, e.g. run_request:<uuid>");
+        const startedAt = args.started_at === undefined ? new Date().toISOString() : isoOrNull(args.started_at);
+        if (!startedAt) return refuse("started_at_invalid", `started_at is not a date: ${JSON.stringify(args.started_at)}`);
+        const { session, error: sessionError } = normalizeSession(args.session);
+        if (sessionError) return refuse("session_invalid", sessionError);
+
+        const chart = await loadChart(args.chart_id);
+        if (!chart) return { status: "not_found", message: `Chart ${args.chart_id} not found` };
+
+        const startedBy = nonEmpty(args.started_by);
+        const run = nonEmpty(args.run);
+        const mission: ChartMission = {
+          mission_id: missionId,
+          started_at: startedAt,
+          ...(startedBy ? { started_by: startedBy } : {}),
+          ...(run ? { run } : {}),
+          ...(session ? { session } : {}),
+        };
+        const others = ((await store.getAllCharts()) as WheelChart[]).filter(c => c.id !== chart.id);
+        const begun = beginChartMission(chart as unknown as WheelChart, mission, others);
+        if ('refused' in begun) {
+          return refuse(begun.live_mission ? "mission_live" : "mission_refused", begun.refused, begun.live_mission ? { live_mission: begun.live_mission } : {});
+        }
+
+        await store.saveChart({ ...begun.chart, updated_at: new Date().toISOString() });
+        const reread = await loadChart(chart.id);
+        if (reread?.mission?.mission_id !== missionId) {
+          return { status: "not_persisted", chart_id: chart.id, mission, message: NOT_KEPT };
+        }
+        return { chart_id: chart.id, ...stewardshipOf(reread) };
+      } catch (error) {
+        const refused = storeRefusal(error);
+        if (refused) return refuse("store_refused", refused);
+        const errorMsg = error instanceof Error ? error.message : String(error);
+        return { status: "error", message: `Failed to begin the Mission: ${errorMsg}` };
+      }
+    },
+  },
+  {
+    name: "end_mission",
+    description: "Record how a chart's live Mission ended: closed (its result was accepted) or declined. It moves to the chart's Mission history, oldest first, and the chart is free for another. Sent back for revision is not an ending. Refused (no_live_mission) when none is live, and (mission_mismatch) when mission_id names another than the live one. It completes no action step.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        chart_id: { type: "string", description: "ID of the chart" },
+        ending: { type: "string", enum: [...MISSION_ENDINGS], description: "closed or declined" },
+        ended_by: { type: "string", description: "The person or seat that ended it" },
+        mission_id: { type: "string", description: "The Mission you mean to end. Given, it must be the live one." },
+        ended_at: { type: "string", description: "When it ended (ISO). Now when left out." },
+        end_note: { type: "string", description: "Optional note on how it ended" },
+      },
+      required: ["chart_id", "ending", "ended_by"],
+    },
+    handler: async (args) => {
+      try {
+        if (!(MISSION_ENDINGS as readonly unknown[]).includes(args.ending)) {
+          return refuse("ending_invalid", `ending must be 'closed' or 'declined', got ${JSON.stringify(args.ending)}`);
+        }
+        const endedBy = nonEmpty(args.ended_by);
+        if (!endedBy) return refuse("ended_by_missing", "ended_by is required: the person or seat that ended the Mission");
+        const endedAt = args.ended_at === undefined ? new Date().toISOString() : isoOrNull(args.ended_at);
+        if (!endedAt) return refuse("ended_at_invalid", `ended_at is not a date: ${JSON.stringify(args.ended_at)}`);
+
+        const chart = await loadChart(args.chart_id);
+        if (!chart) return { status: "not_found", message: `Chart ${args.chart_id} not found` };
+        const named = nonEmpty(args.mission_id);
+        if (named && chart.mission && chart.mission.mission_id !== named) {
+          return refuse("mission_mismatch", `${named} is not live on this chart. ${chart.mission.mission_id} is.`, { live_mission: chart.mission.mission_id });
+        }
+        const note = nonEmpty(args.end_note);
+        const ended = endChartMission(chart as unknown as WheelChart, {
+          ending: args.ending, ended_at: endedAt, ended_by: endedBy, ...(note ? { end_note: note } : {}),
+        });
+        if ('refused' in ended) return refuse("no_live_mission", ended.refused);
+
+        const missionId = chart.mission?.mission_id;
+        await store.saveChart({ ...ended.chart, updated_at: new Date().toISOString() });
+        const reread = await loadChart(chart.id);
+        const kept = reread?.mission_history?.find(m => m.mission_id === missionId);
+        if (!reread || !kept || reread.mission) {
+          return { status: "not_persisted", chart_id: chart.id, message: NOT_KEPT };
+        }
+        return { chart_id: chart.id, ended: kept, ...stewardshipOf(reread) };
+      } catch (error) {
+        const refused = storeRefusal(error);
+        if (refused) return refuse("store_refused", refused);
+        const errorMsg = error instanceof Error ? error.message : String(error);
+        return { status: "error", message: `Failed to end the Mission: ${errorMsg}` };
       }
     },
   },

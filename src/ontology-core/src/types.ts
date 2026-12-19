@@ -379,8 +379,44 @@ export interface StructuralTensionChart {
   parent_chart_id?: string;
   parent_action_step_id?: string;
   level?: number;
+  /** The person who holds the chart (stc contract version 2, in the wheel's snake_case). */
+  steward?: ChartSteward;
+  /** Those who hold it with the steward. */
+  co_stewards?: ChartSteward[];
+  /** The one Mission live on the chart. */
+  mission?: ChartMission;
+  /** The Missions that ended, oldest first, never overwritten. */
+  mission_history?: ChartMission[];
   created_at: string;
   updated_at: string;
+}
+
+/** A person who holds a chart. `StewardRecord` of the shared contract, in snake_case. */
+export interface ChartSteward {
+  /** The person's id where they are named (a Miadi person id, a login), stored as given. */
+  person_id: string;
+  name?: string;
+  /** When they took the chart up. */
+  since?: string;
+  [key: string]: unknown;
+}
+
+/** One attempt at a chart's action steps. `MissionRecord` of the shared contract, in snake_case. */
+export interface ChartMission {
+  /** The Mission's id where it was requested (e.g. `run_request:<uuid>`), stored as given. */
+  mission_id: string;
+  started_at: string;
+  started_by?: string;
+  /** The run it came from, as the system that runs it names it. */
+  run?: string;
+  /** The session doing the work. */
+  session?: AgentSessionRef;
+  ended_at?: string;
+  ended_by?: string;
+  /** How it ended. Absent while it is live. */
+  ending?: 'closed' | 'declined';
+  end_note?: string;
+  [key: string]: unknown;
 }
 
 /**
