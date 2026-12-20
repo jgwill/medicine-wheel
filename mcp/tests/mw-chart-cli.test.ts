@@ -162,4 +162,14 @@ describe("mw chart through the built CLI (F1)", () => {
     expect(r.stdout).toMatch(/\d+ tools available/);
     expect(r.stdout).toContain("delay_resolution");
   });
+
+  it("exits 1 when the tool answers with an error, and still prints what it said", () => {
+    const unknown = mw("direction", "up");
+    expect(unknown.status).toBe(1);
+    expect(JSON.parse(unknown.stdout)).toMatchObject({ status: "error" });
+
+    const missing = mw("node", "create");
+    expect(missing.status).toBe(1);
+    expect(JSON.parse(missing.stdout).missing).toEqual(["name", "type"]);
+  });
 });

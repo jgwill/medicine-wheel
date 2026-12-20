@@ -228,9 +228,19 @@ function mcpCall(toolName: string, args: Record<string, unknown>): void {
   try {
     const data = JSON.parse(raw);
     const text = data?.result?.content?.[0]?.text ?? raw;
+    if (data?.error || data?.result?.isError || toolSaysError(text)) process.exitCode = 1;
     pp(text);
   } catch {
     pp(raw);
+  }
+}
+
+/** The tools answer a failure with `{ "status": "error", ... }` rather than throwing. */
+function toolSaysError(text: string): boolean {
+  try {
+    return JSON.parse(text)?.status === 'error';
+  } catch {
+    return false;
   }
 }
 
