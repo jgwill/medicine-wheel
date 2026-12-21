@@ -10,6 +10,8 @@ import {
   SESSION_FULL,
   SESSION_REACH_EDGE,
   SESSION_WITNESS,
+  accountOfScope,
+  accountScope,
   maySayWhoReaches,
   planSessionReach,
   sessionGrantFor,
@@ -151,5 +153,74 @@ describe("reading back", () => {
     const stateless = sessionReachFromEdge({ ...witness, context: { grants: context.grants } })!;
     expect(stateless.state).toBe("proposed");
     expect(sessionGrantFor(stateless)).toBeUndefined();
+  });
+});
+
+describe("naming accounts (#210)", () => {
+  const onAccounts = (...addresses: string[]) => addresses.map((a) => ({ kind: SESSION_WITNESS, scope: `account:${a}` }));
+  const observer = edgeOf(say({ holder_id: JERRY, target_id: GUILLAUME, grants: onAccounts("jgi@gaia", "jgi@hu"), words: "Jerry observes my jgi accounts.", said_by: GUILLAUME }));
+
+  it("writes the scope from an account in its normal form, and nothing from what is no account", () => {
+    expect(accountScope({ host: " GAIA ", user: "jgi" })).toBe("account:jgi@gaia");
+    expect(accountScope({ host: "gaia", user: "j gi" })).toBeNull();
+    expect(accountOfScope("account:jgi@gaia")).toBe("jgi@gaia");
+    expect(accountOfScope("all")).toBeNull();
+    expect(accountOfScope(sessionScope("jgi@gaia/work"))).toBeNull();
+  });
+
+  it("covers every session of the accounts named and none of another account of the same person", () => {
+    const reach = sessionReachFromEdge(observer)!;
+    expect(reach.grants).toEqual([
+      { kind: SESSION_WITNESS, scope: "account:jgi@gaia", granted_by: GUILLAUME, since: NOW },
+      { kind: SESSION_WITNESS, scope: "account:jgi@hu", granted_by: GUILLAUME, since: NOW },
+    ]);
+    expect(sessionGrantFor(reach, "jgi@gaia")?.kind).toBe(SESSION_WITNESS);
+    expect(sessionGrantFor(reach, "jgi@gaia/started-later")?.scope).toBe("account:jgi@gaia");
+    expect(sessionGrantFor(reach, "jgi@hu/work/with/slashes")?.scope).toBe("account:jgi@hu");
+    for (const key of ["guillaume@gaia", "guillaume@gaia/0", "jgi@eury/work", "xjgi@gaia/work", "jgi@gaia2/work"]) expect(sessionGrantFor(reach, key)).toBeUndefined();
+    // Asked with no key, the relation gives nothing wide.
+    expect(sessionGrantFor(reach)).toBeUndefined();
+  });
+
+  it("the narrowest scope governs: the session, then the account, then all", () => {
+    const edge = edgeOf(say({ holder_id: AVA, target_id: MIA, grants: [{ kind: SESSION_WITNESS }, { kind: SESSION_FULL, scope: "account:mia@hu" }, { kind: SESSION_WITNESS, scope: sessionScope("mia@hu/quiet") }], words: "Ava witnesses me, and steers on hu.", said_by: MIA }));
+    const reach = sessionReachFromEdge(edge)!;
+    expect(sessionGrantFor(reach, "mia@hu/work")?.kind).toBe(SESSION_FULL);
+    expect(sessionGrantFor(reach, "mia@hu/quiet")?.kind).toBe(SESSION_WITNESS);
+    expect(sessionGrantFor(reach, "mia@gaia/work")?.scope).toBe("all");
+  });
+
+  it("grants say the whole of it: what is left out is no longer given, and what stays keeps its date", () => {
+    const later = "2026-12-22T00:00:00.000Z";
+    const narrowed = planSessionReach({ holder_id: JERRY, target_id: GUILLAUME, grants: [...onAccounts("jgi@hu"), ...onAccounts("jgi@eury")], words: "Only hu and eury now.", said_by: GUILLAUME }, { edges: [observer], now: later });
+    expect(edgeOf(narrowed).context?.grants).toEqual([
+      { kind: SESSION_WITNESS, scope: "account:jgi@hu", granted_by: GUILLAUME, since: NOW },
+      { kind: SESSION_WITNESS, scope: "account:jgi@eury", granted_by: GUILLAUME, since: later },
+    ]);
+    // The wide grant goes when the list does not carry it.
+    const wide = edgeOf(say({ holder_id: AVA, target_id: MIA, grant: { kind: SESSION_FULL }, words: "Ava holds full trust.", said_by: MIA }));
+    const less = edgeOf(say({ holder_id: AVA, target_id: MIA, grants: onAccounts("mia@gaia"), words: "Ava observes gaia.", said_by: MIA }, [wide]));
+    expect(sessionGrantFor(sessionReachFromEdge(less), "mia@hu/work")).toBeUndefined();
+  });
+
+  it("an ended relation said again gives what is said now and nothing it gave before", () => {
+    const wide = edgeOf(say({ holder_id: AVA, target_id: MIA, grant: { kind: SESSION_FULL }, words: "Ava holds full trust.", said_by: MIA }));
+    const ended = edgeOf(say({ holder_id: AVA, target_id: MIA, state: "ended", said_by: MIA }, [wide]));
+    const again = edgeOf(say({ holder_id: AVA, target_id: MIA, grant: { kind: SESSION_WITNESS, scope: "account:mia@gaia" }, words: "Ava observes gaia.", said_by: MIA }, [ended]));
+    expect(again.context?.grants).toEqual([{ kind: SESSION_WITNESS, scope: "account:mia@gaia", granted_by: MIA, since: NOW }]);
+    expect(sessionGrantFor(sessionReachFromEdge(again))).toBeUndefined();
+  });
+
+  it("refuses grant beside grants, an empty list, two grants at one scope, and a host that would match nothing", () => {
+    const base = { holder_id: AVA, target_id: MIA, words: "x", said_by: MIA };
+    expect(say({ ...base, grant: { kind: SESSION_WITNESS }, grants: onAccounts("mia@gaia") })).toMatchObject({ ok: false, status: 400 });
+    expect(say({ ...base, grants: [] })).toMatchObject({ ok: false, status: 400 });
+    expect(say({ ...base, grants: onAccounts("mia@gaia", "mia@gaia") })).toMatchObject({ ok: false, status: 400 });
+    for (const scope of ["account:mia@GAIA", "account:mia", "account:@gaia", "account:mia@gaia/work", "account:"]) expect(say({ ...base, grant: { kind: SESSION_WITNESS, scope } })).toMatchObject({ ok: false, status: 400 });
+  });
+
+  it("only the target's side says it, whatever scope is asked", () => {
+    expect(say({ holder_id: AVA, target_id: GUILLAUME, grants: onAccounts("guillaume@gaia"), words: "x", said_by: AVA })).toMatchObject({ ok: false, status: 403 });
+    expect(say({ holder_id: JERRY, target_id: MIA, grants: onAccounts("mia@hu"), words: "Jerry observes Mia on hu.", said_by: GUILLAUME }, [answersForMia])).toMatchObject({ ok: true });
   });
 });
