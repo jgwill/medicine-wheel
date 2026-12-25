@@ -101,7 +101,8 @@ edges. It holds `software_development`. A kind is added by a person through a
 circle and released as a minor version.
 
 A session's taking part in a ceremony is a `Participation` record: the session
-(an `AgentSessionRef`), the node it speaks as, its role (`PARTICIPATION_ROLES`:
+(an `AgentSessionRef`: its id, and the `host`, local `account` and `tmux` name
+that together find it), the node it speaks as, its role (`PARTICIPATION_ROLES`:
 worker, witness, coordinator, companion), its origin (`PARTICIPATION_ORIGINS`:
 named, default, moved, routed) and its state. Its id is `<ceremony_id>/p<n>`.
 A move is a new participation with `origin: 'moved'` and `moved_from`, and the

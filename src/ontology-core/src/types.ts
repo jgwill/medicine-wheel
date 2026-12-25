@@ -432,6 +432,8 @@ export interface AgentSessionRef {
   /** Agent kind; "claude" when not given. */
   agent?: string;
   host?: string;
+  /** The local account it runs in on that host. A host keeps one tmux server per account: `tmux` names a session only with both. */
+  account?: string;
   cwd?: string;
   /** tmux session or pane. */
   tmux?: string;
