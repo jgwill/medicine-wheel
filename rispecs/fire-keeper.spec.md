@@ -267,6 +267,23 @@ In this suite's design a ceremony needs a keeper (our principle, not Wilson's se
 
 ---
 
+## When a Session Returns Its Work: a Second Perspective (proposed, #214)
+
+In `harvesting` the keeper ensures that all voices are heard. For an agent's session, that role asks for this:
+
+1. **The keeper asks for a second perspective.** The agent that did the work gives its account as a turn and a diary entry. A second one is made in a context of its own, and answers for the people and the relations the work touches. Mia and Miette are the first pair to do it.
+2. **Both are kept as they were written,** each under its own name. Neither edits the other.
+3. **A generated perspective says that it is generated,** and its prompt and its trace can be read.
+4. **The keeper names who has not been heard.** A generated voice never stands in for a person, a community or an Elder.
+5. **The account goes back to the people it concerns.** They can correct it, and the correction stays beside the record (#200). Wilson lets Cora check the accuracy of her own words before they stand (p. 71).
+6. **The keeper reports, and people judge.** It gives no score and holds no work for a missing perspective (#155).
+
+Two generated perspectives are not Two-Eyed Seeing by themselves. Etuaptmumk is the teaching of Mi'kmaw Elder Albert Marshall, and it brings Indigenous and Western knowledge together. The practice leaves a place for the other eye and does not fill it.
+
+How a session does it: `rispecs/session-in-ceremony/two-perspectives/` in jgwill/Miadi. No code of this package does it yet.
+
+---
+
 ## Test Scenarios
 
 1. **Full ceremony lifecycle:** Create keeper → advance through all 5 phases → verify state transitions
