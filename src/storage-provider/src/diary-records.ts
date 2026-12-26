@@ -9,6 +9,7 @@
  * and markdown export.
  */
 
+import { mentionsMedia } from '@medicine-wheel/ontology-core';
 import type { DiaryEntryFilters, DiaryEntryRecord } from './interface.js';
 
 /** True when a record satisfies every provided filter (limit is applied separately). */
@@ -20,6 +21,9 @@ export function matchesDiaryEntryFilters(
     return false;
   }
   if (filters.participation_id !== undefined && record.participation_id !== filters.participation_id) {
+    return false;
+  }
+  if (filters.media !== undefined && !mentionsMedia(record, filters.media)) {
     return false;
   }
   if (filters.phase !== undefined && record.phase !== filters.phase) {

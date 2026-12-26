@@ -18,6 +18,7 @@ import type {
   Correction,
   CorrectableKind,
   CorrectionAction,
+  MediaMention,
 } from '@medicine-wheel/ontology-core';
 
 // ── Domain Types ──
@@ -253,12 +254,16 @@ export interface DiaryEntryRecord extends Record<string, unknown> {
    * ceremony (`metadata.ceremony_id`).
    */
   participation_id?: string;
+  /** The films, music or other files this entry speaks about, each by its address (0.35.0, jgwill/medicine-wheel#212). */
+  media?: MediaMention[];
 }
 
 export interface DiaryEntryFilters {
   participant?: string;
   /** Entries written by this participation. */
   participation_id?: string;
+  /** Entries whose `media` names this address (0.35.0, #212). */
+  media?: string;
   phase?: CeremonialPhase;
   entryType?: DiaryEntryType;
   dateRange?: {

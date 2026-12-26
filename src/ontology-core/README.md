@@ -125,6 +125,12 @@ ceremony, the turn says which one spoke. `ParticipationIdSchema` checks the
 form `<ceremony_id>/p<n>`. A diary entry carries the same field
 (`@medicine-wheel/storage-provider`'s `DiaryEntryRecord`).
 
+A turn and a diary entry may also name the films, music or other files they speak
+about in `media` (0.35.0, #212), a list of `{ address, title? }`, at most twelve.
+`isMediaAddress` and `MediaMentionsSchema` check the form of an address. The wheel
+keeps it and does not read it: what the file is, and who may open it, is known by
+the door in front of the wheel.
+
 ### Corrections (#200)
 
 A `Correction` repairs a record that should not have been written as it was:

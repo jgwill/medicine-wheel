@@ -6,6 +6,7 @@ import { createDiaryEntry } from "@medicine-wheel/ceremonial-diary";
 import { projectDiaryEntry } from "@medicine-wheel/honcho";
 import { projectAfterWrite } from "@/lib/honcho-projection";
 import { diaryWritten } from "@medicine-wheel/events";
+import { MediaMentionsSchema, isMediaAddress } from "@medicine-wheel/ontology-core";
 import { recordEvent } from "@/lib/event-log";
 import { participationRefRefusal } from "@/lib/participation-ref";
 
@@ -42,6 +43,7 @@ export async function GET(request: Request) {
 
     const participant = searchParams.get("participant") ?? undefined;
     const participationId = searchParams.get("participation_id") ?? undefined;
+    const media = searchParams.get("media") ?? undefined;
     const phase = searchParams.get("phase") ?? undefined;
     const entryType = searchParams.get("entryType") ?? searchParams.get("entry_type") ?? undefined;
     const chronicle = searchParams.get("chronicle") ?? undefined;
@@ -55,9 +57,14 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: `Invalid entryType: ${entryType}`, hint: ENTRY_TYPES.join(", ") }, { status: 400 });
     }
 
+    if (media !== undefined && !isMediaAddress(media)) {
+      return NextResponse.json({ error: `media is an address, <scheme>:<path>, got ${JSON.stringify(media)}` }, { status: 400 });
+    }
+
     const filters: DiaryEntryFilters = {
       ...(participant ? { participant } : {}),
       ...(participationId ? { participation_id: participationId } : {}),
+      ...(media ? { media } : {}),
       ...(phase ? { phase: phase as Phase } : {}),
       ...(entryType ? { entryType: entryType as EntryType } : {}),
       ...(tags.length ? { tags } : {}),
@@ -125,6 +132,11 @@ export async function POST(request: Request) {
       const refusal = await participationRefRefusal(store, body.participation_id, ceremonies, "diary entry");
       if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
     }
+    // An entry may name the files it speaks about (#212), each by its address.
+    const media = body.media === undefined ? undefined : MediaMentionsSchema.safeParse(body.media);
+    if (media && !media.success) {
+      return NextResponse.json({ error: "media is a list of { address, title? }", issues: media.error.issues }, { status: 400 });
+    }
     const existed = typeof body.id === "string" && body.id ? await store.getDiaryEntry(body.id) : null;
     const entry = await createDiaryEntry(store, {
       ...(typeof body.id === "string" && body.id ? { id: body.id } : {}),
@@ -137,6 +149,8 @@ export async function POST(request: Request) {
       ...(typeof body.agent === "string" && body.agent ? { agent: body.agent } : {}),
       ...(typeof body.chronicle === "string" && body.chronicle ? { chronicle: body.chronicle } : {}),
       ...(typeof body.participation_id === "string" ? { participation_id: body.participation_id } : {}),
+      // A writer that does not know the field keeps what the entry named. An empty list, stated, removes it.
+      ...((media?.data ?? existed?.media)?.length ? { media: media?.data ?? existed?.media } : {}),
     });
     // The river: the participant's voice leaves for Honcho in the background
     // when HONCHO_URL is set. Never awaited.

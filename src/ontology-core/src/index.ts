@@ -116,6 +116,11 @@ export {
   participationId,
   parseParticipationId,
 } from './participation';
+
+// ── What a turn or a diary entry speaks about (#212) ────────────────────────
+export type { MediaMention } from './media-mention';
+export { MEDIA_MENTIONS_MAX, MediaMentionSchema, MediaMentionsSchema, isMediaAddress, mentionsMedia } from './media-mention';
+
 export type { VocabularyDocument, VocabularyName } from './vocabularies';
 export { VOCABULARY_NAMES, vocabularyDocuments } from './vocabularies';
 

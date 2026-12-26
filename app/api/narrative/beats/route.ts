@@ -5,22 +5,29 @@ import { projectAfterWrite } from "@/lib/honcho-projection";
 import { beatWritten } from "@medicine-wheel/events";
 import { recordEvent } from "@/lib/event-log";
 import { createProvider } from "@medicine-wheel/storage-provider";
-import { parseParticipationId } from "@medicine-wheel/ontology-core";
+import { MediaMentionsSchema, isMediaAddress, mentionsMedia, parseParticipationId } from "@medicine-wheel/ontology-core";
 import { participationRefRefusal } from "@/lib/participation-ref";
 
 /**
  * The beats door. GET answers every beat, as a bare array. With
  * `?participation_id=<ceremony_id>/p<n>` (0.30.0, #202) it answers the turns
- * that participation wrote, still as an array.
+ * that participation wrote, still as an array. With `?media=<address>` (0.35.0,
+ * #212) it answers the turns whose `media` names that address.
  */
 export async function GET(request: Request) {
   try {
-    const participationId = new URL(request.url).searchParams.get("participation_id");
-    if (participationId === null) return NextResponse.json(getAllBeats());
+    const { searchParams } = new URL(request.url);
+    const participationId = searchParams.get("participation_id");
+    const media = searchParams.get("media");
+    if (media !== null && !isMediaAddress(media)) {
+      return NextResponse.json({ error: `media is an address, <scheme>:<path>, got ${JSON.stringify(media)}` }, { status: 400 });
+    }
+    const beats = media === null ? getAllBeats() : getAllBeats().filter((beat) => mentionsMedia(beat, media));
+    if (participationId === null) return NextResponse.json(beats);
     if (!parseParticipationId(participationId)) {
       return NextResponse.json({ error: `participation_id is <ceremony_id>/p<n>, got ${JSON.stringify(participationId)}` }, { status: 400 });
     }
-    return NextResponse.json(getAllBeats().filter((beat) => beat.participation_id === participationId));
+    return NextResponse.json(beats.filter((beat) => beat.participation_id === participationId));
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
@@ -36,6 +43,11 @@ export async function POST(request: Request) {
       const ceremonies = Array.isArray(body.ceremonies) ? body.ceremonies.filter((c: unknown): c is string => typeof c === "string") : [];
       const refusal = await participationRefRefusal(await createProvider(), body.participation_id, ceremonies, "turn");
       if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
+    }
+    // A turn may name the files it speaks about (#212), each by its address.
+    const media = body.media === undefined ? undefined : MediaMentionsSchema.safeParse(body.media);
+    if (media && !media.success) {
+      return NextResponse.json({ error: "media is a list of { address, title? }", issues: media.error.issues }, { status: 400 });
     }
     // Pass the caller's id and timestamp through when supplied. A client that
     // authored a beat holds its id and will look it up again — minting a fresh
@@ -58,6 +70,7 @@ export async function POST(request: Request) {
       speaker: body.speaker,
       witnesses: Array.isArray(body.witnesses) ? body.witnesses : undefined,
       participation_id: body.participation_id,
+      media: media?.data,
     });
     // The river: a stored beat leaves for Honcho in the background when
     // HONCHO_URL is set. Never awaited — the wheel answers on its own clock.
