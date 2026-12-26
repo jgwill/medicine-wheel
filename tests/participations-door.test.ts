@@ -37,7 +37,7 @@ async function ceremony(id: string) {
   await store.logCeremony({ id, type: "talking_circle", direction: "north", participants: [], medicines_used: [], intentions: [], timestamp: new Date().toISOString() });
 }
 
-const session = { session_id: "s-1", agent: "claude", host: "eury", tmux: "t8-mw" };
+const session = { session_id: "s-1", agent: "claude", host: "eury", account: "someone", tmux: "t8-mw" };
 const joining = { session, speaks_as: "node:human:a", role: "worker", origin: "named", state: "Working" };
 
 describe("the participations door (0.28.0, #198)", () => {

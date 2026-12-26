@@ -283,6 +283,7 @@ export const AgentSessionRefSchema = z.object({
   session_id: z.string().min(1),
   agent: z.string().optional(),
   host: z.string().optional(),
+  account: z.string().optional(),
   cwd: z.string().optional(),
   tmux: z.string().optional(),
   resume_command: z.string().optional(),
