@@ -76,6 +76,8 @@ interface StoredBeat {
   witnesses?: string[];
   /** The participation that wrote it (0.30.0, #202). */
   participation_id?: string;
+  /** The files it speaks about, each by its address (0.35.0, #212). */
+  media?: { address: string; title?: string }[];
 }
 
 interface StoredCycle {

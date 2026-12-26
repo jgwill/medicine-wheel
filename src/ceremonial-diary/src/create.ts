@@ -32,6 +32,8 @@ export interface CreateDiaryEntryInput {
   chronicle?: string;
   /** The participation that writes it, `<ceremony_id>/p<n>` (0.30.0, #202). */
   participation_id?: string;
+  /** The films, music or other files it speaks about, each by its address (0.35.0, #212). */
+  media?: DiaryEntry['media'];
   /** Override the generated id (rarely needed; upsert is by id). */
   id?: string;
   /** Override the timestamp (defaults to now). */
@@ -65,6 +67,7 @@ export async function createDiaryEntry(
     ...(input.agent !== undefined ? { agent: input.agent } : {}),
     ...(input.chronicle !== undefined ? { chronicle: input.chronicle } : {}),
     ...(input.participation_id !== undefined ? { participation_id: input.participation_id } : {}),
+    ...(input.media !== undefined ? { media: input.media } : {}),
   };
 
   return store.registerDiaryEntry(record);

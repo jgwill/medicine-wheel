@@ -53,6 +53,8 @@ export interface BeatDraft {
   witnesses?: string[];
   /** The participation that wrote it, `<ceremony_id>/p<n>` (0.30.0, #202). */
   participation_id?: string;
+  /** The films, music or other files it speaks about, each by its address (0.35.0, #212). */
+  media?: NarrativeBeat['media'];
 }
 
 export interface BeatDraftViolation {
@@ -225,6 +227,7 @@ export function createBeat(draft: BeatDraft, options: CreateBeatOptions = {}): N
   if (draft.speaker !== undefined) beat.speaker = draft.speaker;
   if (draft.witnesses !== undefined) beat.witnesses = draft.witnesses;
   if (draft.participation_id !== undefined) beat.participation_id = draft.participation_id;
+  if (draft.media !== undefined) beat.media = draft.media;
 
   return beat;
 }

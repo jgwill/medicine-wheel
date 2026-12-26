@@ -10,6 +10,7 @@
  */
 
 import type { KinshipEdgeName } from './kinship';
+import type { MediaMention } from './media-mention';
 import type { WorkKindName } from './work-kinds';
 
 // ── Direction Types ─────────────────────────────────────────────────────────
@@ -328,6 +329,8 @@ export interface NarrativeBeat {
    * beat's `ceremonies`.
    */
   participation_id?: string;
+  /** The films, music or other files this turn speaks about, each by its address (0.35.0, jgwill/medicine-wheel#212). */
+  media?: MediaMention[];
 }
 
 /** Provenance of a beat: who or what put it on the wheel. */

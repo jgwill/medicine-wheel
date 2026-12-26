@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { KINSHIP_EDGE_TYPES } from './kinship';
 import { WORK_KINDS } from './work-kinds';
 import type { WorkKindName } from './work-kinds';
+import { MediaMentionsSchema } from './media-mention';
 import { PARTICIPATION_ORIGINS, PARTICIPATION_ROLES, parseParticipationId } from './participation';
 import type { ParticipationOriginName, ParticipationRoleName } from './participation';
 
@@ -259,6 +260,7 @@ export const NarrativeBeatSchema = z.object({
   speaker: z.string().optional(),
   witnesses: z.array(z.string()).optional(),
   participation_id: ParticipationIdSchema.optional(),
+  media: MediaMentionsSchema.optional(),
 });
 
 // ── Cycle Schemas ───────────────────────────────────────────────────────────

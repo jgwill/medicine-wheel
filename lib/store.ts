@@ -182,6 +182,9 @@ export function createBeat(
     ...((data.participation_id ?? existing?.participation_id) !== undefined
       ? { participation_id: data.participation_id ?? existing?.participation_id }
       : {}),
+    // A writer that does not know `media` (#212) keeps what the turn named. An
+    // empty list, stated, removes it.
+    ...((data.media ?? existing?.media)?.length ? { media: data.media ?? existing?.media } : {}),
   };
 
   // `strictAct` turns an act that contradicts the direction into an error
