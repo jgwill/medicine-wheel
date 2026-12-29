@@ -96,6 +96,59 @@ const positioned = applyWheelLayout(data, { radius: 300, centerX: 400, centerY: 
 import { buildGraphData, nodesToGraphNodes, edgesToGraphLinks } from '@medicine-wheel/graph-viz';
 ```
 
+### `<WheelCanvas>`: the whole wheel, moved through by hand
+
+`@medicine-wheel/graph-viz/wheel` draws every being and relation on one canvas and lets a person
+step inside: the whole wheel, one direction, one kind, one being and its relatives. Its way of
+working comes from the stateloom canvas (jgwill/smcraft, `bridge-canvas` and `bridge-protocol`).
+It needs React only.
+
+```tsx
+import { WheelCanvas } from '@medicine-wheel/graph-viz/wheel';
+
+<WheelCanvas
+  data={buildGraphData(nodes, edges)}
+  height={700}
+  onNodeOpen={(node) => router.push(`/nodes?node=${node.id}`)}
+  onRelationCreate={(from, to, type) => save(from, to, type)}
+  marks={marks}
+  onMarkAdd={(draft) => setMarks([...marks, stampMark(draft, me, newId(), new Date().toISOString())])}
+/>
+```
+
+Where a being sits:
+
+- in its own direction. Each direction keeps a quarter of the wheel, however many beings it holds;
+- in a band with its kind (`metadata.kind`, or the node type), in date order sunwise, then outward;
+- at the heart when it has no direction.
+
+| Gesture or key | What it does |
+|---|---|
+| Drag, wheel, one finger | Moves the wheel |
+| Ctrl/⌘ + wheel, pinch, `+` `-` `0` | Zooms under the hand; `0` frames the level |
+| Click, arrow keys | Selects a being; its relations light up and are listed as buttons |
+| Double-click, Enter | Steps inside a being, a kind or a direction |
+| Backspace, Esc, the breadcrumb | Steps back out |
+| `n` `p`, then Enter | Walks the selected being's relations, then follows one |
+| `/` | Finds a being by name, kind or id |
+| `t` | Walks the wheel sunwise: a tour counted from the data |
+| `m` | Marks a being, a kind or a drawn area with words. A pin holds the thread |
+| `w` | Weaves a relation: one being, then the other |
+| Right-click, held finger | Menu |
+
+| Prop | |
+|---|---|
+| `path` / `defaultPath` / `onPathChange` | The level, as focus names: `['direction:west', 'kind:west/review']`, `['being:<id>']` |
+| `onNodeMove`, `nodePositions` | Beings move by mouse on the whole wheel, inside their own direction |
+| `onRelationCreate`, `onNodeCreateRequest`, `onEdgeCeremonyRequest`, `onEdgeDeleteRequest` | The writes. An action without its callback is not offered |
+| `marks`, `onMarkAdd`, `onMarkReply`, `onMarkResolve` | Threads on the wheel. Same field names as a stateloom `.marks.json` |
+| `tour`, `tourKey` | A tour of one's own, same field names as a `.tour.json`. Default: `sunwiseTour(indexWheel(data))` |
+| `showLabels`, `textScale`, `showMiniMap`, `animationsEnabled`, `darkMode`, `highlightDirection` | How it looks |
+
+Colours are the `--mwc-*` variables. The geometry is exported without React: `indexWheel`,
+`layoutWheelScene`, `routeThreads`, `settleLabels`, `findBeings`, `sunwiseTour`, `markSeat`, and the
+viewport functions.
+
 ### `<LineageWeb>`: episodes and their relations
 
 Episodes sit on a spine in chronicle order, each in its direction's band. Continuation arcs bow

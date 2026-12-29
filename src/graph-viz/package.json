@@ -16,6 +16,12 @@
       "types": "./dist/interactive/index.d.ts",
       "require": "./dist/interactive/index.js",
       "default": "./dist/interactive/index.js"
+    },
+    "./wheel": {
+      "import": "./dist/wheel/index.js",
+      "types": "./dist/wheel/index.d.ts",
+      "require": "./dist/wheel/index.js",
+      "default": "./dist/wheel/index.js"
     }
   },
   "sideEffects": false,
