@@ -412,6 +412,7 @@ const HELP: [string, string][] = [
 ];
 
 const plainWord = (): string => '';
+const countRelations = (n: number): string => `${n} ${n === 1 ? 'relation' : 'relations'}`;
 
 const typing = (target: EventTarget | null): boolean => {
   const el = target as HTMLElement | null;
@@ -480,9 +481,8 @@ export const WheelCanvas = forwardRef<WheelCanvasHandle, WheelCanvasProps>(funct
       const node = id ? index.nodes.get(id) ?? null : null;
       callbacks.current.onSelect?.(node);
       if (node) {
-        const count = index.relations.get(node.id)?.length ?? 0;
         setSaid(
-          `${node.label}, ${kindLabel(kindOf(node))}, ${node.direction ?? 'at the heart'}, ${count} ${count === 1 ? 'relation' : 'relations'}`,
+          `${node.label}, ${kindLabel(kindOf(node))}, ${node.direction ?? 'at the heart'}, ${countRelations(index.relations.get(node.id)?.length ?? 0)}`,
         );
       }
     },
@@ -1381,7 +1381,7 @@ export const WheelCanvas = forwardRef<WheelCanvasHandle, WheelCanvasProps>(funct
         <section className="mwc-panel mwc-card" aria-label="Selected being">
           <button type="button" className="mwc-x" aria-label="Let go" onClick={() => select(null)}>✕</button>
           <h4>{card.label}</h4>
-          <small>{kindLabel(kindOf(card))} · {card.direction ?? 'at the heart'} · {index.relations.get(card.id)?.length ?? 0} relations</small>
+          <small>{kindLabel(kindOf(card))} · {card.direction ?? 'at the heart'} · {countRelations(index.relations.get(card.id)?.length ?? 0)}</small>
           {held?.link.metadata?.description ? <p style={{ margin: '6px 0 0' }}>“{String(held.link.metadata.description)}”</p> : null}
           <div className="mwc-row">
             {card.id !== scene.centre && <button type="button" className="mwc-main" onClick={() => stepInto(`being:${card.id}`)}>Step inside</button>}

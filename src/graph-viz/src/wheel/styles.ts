@@ -100,6 +100,6 @@ font-size:calc(14px*var(--mwc-ts));line-height:1.4;touch-action:none;-webkit-use
 .mwc-hint{left:50%;top:60px;transform:translateX(-50%);padding:6px 14px;z-index:6;white-space:nowrap}
 .mwc-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (pointer:coarse){.mwc button{min-height:44px;min-width:44px}}
-@media (max-width:640px){.mwc-top{flex-wrap:wrap}.mwc-find{width:100%;margin:0}.mwc-map{display:none}.mwc-caption{bottom:112px}.mwc-hint{top:110px}}
+@media (max-width:640px){.mwc-top{flex-wrap:wrap}.mwc-find{width:100%;margin:0}.mwc-map{display:none}.mwc-caption,.mwc-card{bottom:112px}.mwc-card{width:calc(100% - 20px);max-height:38%}.mwc-hint{top:110px}}
 @media (prefers-reduced-motion:reduce){.mwc *{animation:none!important;transition:none!important}}
 `;
