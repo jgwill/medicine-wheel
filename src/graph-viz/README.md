@@ -141,7 +141,7 @@ Where a being sits:
 | `path` / `defaultPath` / `onPathChange` | The level, as focus names: `['direction:west', 'kind:west/review']`, `['being:<id>']` |
 | `onNodeMove`, `nodePositions` | Beings move by mouse on the whole wheel, inside their own direction |
 | `onRelationCreate`, `onNodeCreateRequest`, `onEdgeCeremonyRequest`, `onEdgeDeleteRequest` | The writes. An action without its callback is not offered |
-| `marks`, `onMarkAdd`, `onMarkReply`, `onMarkResolve` | Threads on the wheel. Same field names as a stateloom `.marks.json` |
+| `marks`, `onMarkAdd`, `onMarkReply`, `onMarkResolve` | Threads on the wheel. Same field names as a stateloom `.marks.json`. The host keeps them: the wheel's graph page does so at `/api/marks` (`rispecs/wheel-marks.spec.md`) |
 | `tour`, `tourKey` | A tour of one's own, same field names as a `.tour.json`. Default: `sunwiseTour(indexWheel(data))` |
 | `showLabels`, `textScale`, `showMiniMap`, `animationsEnabled`, `darkMode`, `highlightDirection` | How it looks |
 

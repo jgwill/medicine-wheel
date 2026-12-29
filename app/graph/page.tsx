@@ -47,14 +47,9 @@ import {
   loadStoredGraphAnimationPreference,
   persistGraphAnimationPreference,
 } from "@/lib/graph-animation-storage";
-import {
-  loadWheelMarks,
-  loadWheelSeats,
-  marksFile,
-  persistWheelMarks,
-  persistWheelSeats,
-} from "@/lib/wheel-canvas-storage";
-import { replyToMark, stampMark, type WheelMark } from "@medicine-wheel/graph-viz/wheel";
+import { loadWheelSeats, marksFile, persistWheelSeats } from "@/lib/wheel-canvas-storage";
+import { useWheelMarks } from "@/lib/use-wheel-marks";
+import { MarkKeepingDialog } from "@/components/mark-keeping-dialog";
 import { toast } from "sonner";
 
 // React Flow touches `window`/`document`, so the interactive renderer is
@@ -87,9 +82,6 @@ const WheelCanvas = dynamic(
     ),
   },
 );
-
-/** Who speaks when a mark is left from this page. The wheel has no sign-in yet. */
-const MARK_AUTHOR = { id: "graph-page", name: "You", role: "person" } as const;
 
 type GraphView = "canvas" | "wheel" | "lineage";
 const GRAPH_VIEWS: { id: GraphView; label: string; title: string }[] = [
@@ -169,7 +161,8 @@ export default function GraphPage() {
   const layoutMode = view === "lineage" ? "lineage" : "wheel";
   const [wheelPath, setWheelPath] = useState<string[]>([]);
   const [wheelSeats, setWheelSeats] = useState<MWGraphNodePositions>({});
-  const [marks, setMarks] = useState<WheelMark[]>([]);
+  const wheelMarks = useWheelMarks();
+  const { marks } = wheelMarks;
   const [lineageMeta, setLineageMeta] = useState<{
     span: { from: string; to: string } | null;
     undated: number;
@@ -312,7 +305,6 @@ export default function GraphPage() {
   useEffect(() => {
     setAnimationsEnabled(loadStoredGraphAnimationPreference());
     setWheelSeats(loadWheelSeats());
-    setMarks(loadWheelMarks());
   }, []);
 
   // Deep links: ?node=<id> focuses a being; ?direction=<dir> keeps that
@@ -541,14 +533,6 @@ export default function GraphPage() {
     [loadData],
   );
 
-  const changeMarks = useCallback((change: (marks: WheelMark[]) => WheelMark[]) => {
-    setMarks((current) => {
-      const next = change(current);
-      if (!persistWheelMarks(next)) toast.error("Could not keep the mark in this browser");
-      return next;
-    });
-  }, []);
-
   const downloadMarks = useCallback(() => {
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(marksFile(marks), null, 2)], { type: "application/json" }),
@@ -707,9 +691,26 @@ export default function GraphPage() {
             >
               Snap {radialSnap === "off" ? "OFF" : radialSnap.toUpperCase()}
             </button>}
-            <button onClick={loadData} className="min-h-11 px-3 py-1.5 rounded text-sm bg-white/5 hover:bg-white/10 inline-flex items-center gap-2">
+            <button
+              onClick={() => {
+                void loadData();
+                void wheelMarks.refresh();
+              }}
+              className="min-h-11 px-3 py-1.5 rounded text-sm bg-white/5 hover:bg-white/10 inline-flex items-center gap-2"
+            >
               <RefreshCw className="h-4 w-4" /> Refresh
             </button>
+            {/* The canvas keeps its controls along its lower edge, where the
+                floating button of the other views would lie over them. */}
+            {isMobile && view === "canvas" && (
+              <button
+                onClick={() => setSheetOpen(true)}
+                className="min-h-11 px-3 py-1.5 rounded text-sm bg-white/5 hover:bg-white/10 inline-flex items-center gap-2"
+                aria-label="Open graph panels"
+              >
+                <SlidersHorizontal className="h-4 w-4" /> Panels
+              </button>
+            )}
           </div>
         </div>
 
@@ -835,20 +836,9 @@ export default function GraphPage() {
                 onEdgeCeremonyRequest={handleEdgeCeremonyRequest}
                 onEdgeDeleteRequest={handleEdgeDeleteRequest}
                 marks={marks}
-                onMarkAdd={(draft) =>
-                  changeMarks((all) => [
-                    ...all,
-                    stampMark(draft, MARK_AUTHOR, `mark-${Date.now().toString(36)}`, new Date().toISOString()),
-                  ])
-                }
-                onMarkReply={(id, text) =>
-                  changeMarks((all) =>
-                    all.map((m) => (m.id === id ? replyToMark(m, MARK_AUTHOR, text, new Date().toISOString()) : m)),
-                  )
-                }
-                onMarkResolve={(id) =>
-                  changeMarks((all) => all.map((m) => (m.id === id ? { ...m, status: "resolved" } : m)))
-                }
+                onMarkAdd={wheelMarks.add}
+                onMarkReply={wheelMarks.reply}
+                onMarkResolve={wheelMarks.resolve}
               />
             ) : (
               <MedicineWheelFlowGraph
@@ -879,7 +869,7 @@ export default function GraphPage() {
 
           {/* Mobile: floating toggle opens the panels as a slide-up sheet so
               the canvas keeps the whole screen. */}
-          {isMobile && !sheetOpen && (
+          {isMobile && !sheetOpen && view !== "canvas" && (
             <button
               onClick={() => setSheetOpen(true)}
               className="fixed bottom-4 right-4 z-30 inline-flex min-h-11 max-w-[70vw] items-center gap-2 rounded-full border border-white/15 bg-[#12122a]/95 px-4 py-2 text-sm font-medium text-white shadow-lg backdrop-blur"
@@ -928,10 +918,37 @@ export default function GraphPage() {
             <div className="rounded-lg border border-white/10 p-4 space-y-3">
               <h3 className="text-sm font-semibold text-gray-400">This wheel, here</h3>
               <p className="text-xs text-gray-400">
-                {marks.filter((m) => m.status !== "resolved").length} open marks
-                {marks.length > 0 && ` of ${marks.length}`} · {Object.keys(wheelSeats).length} beings placed by hand. Both are kept in this browser.
+                Marks: {marks.filter((m) => m.status === "open").length} open,{" "}
+                {marks.filter((m) => m.status === "answered").length} answered, {marks.length} in all.
+                {wheelMarks.keptHere > 0 && ` Kept in this browser only: ${wheelMarks.keptHere}.`}
+                {!wheelMarks.reached && " The wheel's marks could not be read just now."}
+              </p>
+              <p className="text-xs text-gray-400">
+                {wheelMarks.keeping.where === "wheel"
+                  ? `Your marks are kept on the wheel, as ${wheelMarks.keeping.name}. Anyone who can open it reads them.`
+                  : wheelMarks.keeping.where === "browser"
+                    ? "Your marks are kept in this browser, where only you see them."
+                    : "Your first mark will ask where to keep it."}
+              </p>
+              <p className="text-xs text-gray-400">
+                {Object.keys(wheelSeats).length} beings placed by hand, kept in this browser.
               </p>
               <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={wheelMarks.askWhere}
+                  className="min-h-9 rounded-md bg-white/10 px-3 text-xs hover:bg-white/15"
+                >
+                  Where marks are kept
+                </button>
+                {wheelMarks.keeping.where === "wheel" && wheelMarks.toMove > 0 && (
+                  <button
+                    onClick={wheelMarks.putKeptOnWheel}
+                    disabled={wheelMarks.moving}
+                    className="min-h-9 rounded-md bg-white/10 px-3 text-xs hover:bg-white/15 disabled:opacity-50"
+                  >
+                    Put my {wheelMarks.toMove === 1 ? "earlier mark" : `${wheelMarks.toMove} earlier marks`} on the wheel
+                  </button>
+                )}
                 <button
                   onClick={downloadMarks}
                   disabled={marks.length === 0}
@@ -1101,6 +1118,7 @@ export default function GraphPage() {
           </div>
         </div>
       </div>
+      {wheelMarks.dialog && <MarkKeepingDialog {...wheelMarks.dialog} />}
     </div>
   );
 }

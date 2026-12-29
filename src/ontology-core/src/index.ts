@@ -157,6 +157,34 @@ export {
   orderCorrections,
 } from './corrections';
 
+// ── Marks (#218): what was said about a place on the wheel, and its answers ─
+export type {
+  Mark,
+  MarkAct,
+  MarkAuthor,
+  MarkEntry,
+  MarkKind,
+  MarkRegion,
+  MarkReply,
+  MarkRequest,
+  MarkRole,
+  MarkStatus,
+} from './marks';
+export {
+  MARK_ACTS,
+  MARK_KINDS,
+  MARK_ROLES,
+  MARK_STATUSES,
+  MarkAuthorSchema,
+  MarkRequestSchema,
+  foldMark,
+  foldMarks,
+  markEntryId,
+  markEntryNumber,
+  markWaitsOn,
+  newMarkId,
+} from './marks';
+
 // ── Media Plan (a plan for a piece of media, kept before anything renders) ──
 export type { MediaPlanMetadata, MediaPlanState } from './media-plan';
 export {

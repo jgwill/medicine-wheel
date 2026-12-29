@@ -36,6 +36,12 @@ import type {
   CorrectionAction,
   CorrectionRequest,
   CorrectionSummary,
+  Mark,
+  MarkAuthor,
+  MarkKind,
+  MarkRegion,
+  MarkRole,
+  MarkStatus,
 } from '@medicine-wheel/ontology-core';
 import type { DiaryEntryRecord } from '@medicine-wheel/storage-provider';
 import type {
@@ -52,7 +58,7 @@ import type {
   SearchInput,
 } from '@medicine-wheel/memory';
 
-export type { CeremonyLog, CeremonyType, DirectionName, NarrativeBeat, NodeType, RelationalEdge, RelationalNode, RelationContext, RelationGrant, RelationState, DiaryEntryRecord, Participation, Correction, CorrectableKind, CorrectionAction, CorrectionRequest, CorrectionSummary };
+export type { CeremonyLog, CeremonyType, DirectionName, NarrativeBeat, NodeType, RelationalEdge, RelationalNode, RelationContext, RelationGrant, RelationState, DiaryEntryRecord, Participation, Correction, CorrectableKind, CorrectionAction, CorrectionRequest, CorrectionSummary, Mark, MarkAuthor, MarkKind, MarkRegion, MarkRole, MarkStatus };
 
 // ── errors ──────────────────────────────────────────────────────────────────
 
@@ -338,6 +344,26 @@ export interface CorrectionHistory {
   corrections: Correction[];
 }
 
+/** What a mark says, and the place it says it about. */
+export interface NewMark {
+  author: MarkAuthor;
+  text: string;
+  kind?: MarkKind;
+  /** `being:<node id>`, `kind:<direction>/<kind>` or `direction:<name>`. */
+  elements?: string[];
+  region?: MarkRegion;
+  level?: string;
+  at?: string;
+}
+
+export interface ListMarksOptions {
+  status?: MarkStatus;
+  /** The marks that wait on this side: `agent` for what a person asked. */
+  waiting_on?: MarkRole;
+  element?: string;
+  limit?: Limit;
+}
+
 export interface ListCorrectionsOptions {
   kind?: CorrectableKind;
   by?: string;
@@ -455,6 +481,19 @@ export interface MedicineWheelClient {
     history(kind: CorrectableKind, targetId: string): Promise<CorrectionHistory | null>;
     /** Newest first. */
     list(opts?: ListCorrectionsOptions): Promise<Paged<Correction>>;
+  };
+  /**
+   * Marks (jgwill/medicine-wheel#218): what was said about a place on the
+   * wheel, and its answers. Append-only. Whoever can open the wheel reads them.
+   */
+  marks: {
+    /** Oldest first. */
+    list(opts?: ListMarksOptions): Promise<Paged<Mark>>;
+    get(id: string): Promise<Mark | null>;
+    leave(input: NewMark): Promise<Mark>;
+    reply(id: string, author: MarkAuthor, text: string): Promise<Mark>;
+    resolve(id: string, author: MarkAuthor): Promise<Mark>;
+    reopen(id: string, author: MarkAuthor): Promise<Mark>;
   };
   /**
    * The wheel's memory (0.16.0, jgwill/medicine-wheel#149). The wheel confines
@@ -592,6 +631,13 @@ export function createMedicineWheelClient(options: ClientOptions | string): Medi
     if (res.status === 404) return null;
     const body = await json<Record<string, unknown>>(res, what);
     return (body && typeof body === 'object' && key in body ? (body[key] as T) : (body as unknown as T)) ?? null;
+  }
+
+  async function sayMark(entry: Record<string, unknown>): Promise<Mark> {
+    const res = await call('/api/marks', { method: 'POST', body: JSON.stringify(entry) });
+    const body = await json<{ mark?: Mark }>(res, 'refused the mark');
+    if (!body?.mark?.id) throw new MedicineWheelClientError('wheel returned no mark', 502, res.url);
+    return body.mark;
   }
 
   async function listCeremonies(o: ListCeremoniesOptions = {}): Promise<Paged<CeremonyLog>> {
@@ -801,6 +847,21 @@ export function createMedicineWheelClient(options: ClientOptions | string): Medi
         const res = await call(`/api/corrections${query({ kind: o.kind, by: o.by, action: o.action, limit: limitParam(o.limit) })}`);
         return pageFrom<Correction>(await json(res, 'refused the correction list'), 'corrections');
       },
+    },
+
+    marks: {
+      async list(o = {}) {
+        const res = await call(`/api/marks${query({ status: o.status, waiting_on: o.waiting_on, element: o.element, limit: limitParam(o.limit) })}`);
+        return pageFrom<Mark>(await json(res, 'refused the mark list'), 'marks');
+      },
+      async get(id) {
+        const body = await json<{ marks?: Mark[] }>(await call(`/api/marks${query({ id })}`), 'refused the mark read');
+        return body?.marks?.[0] ?? null;
+      },
+      leave: (input) => sayMark({ act: 'mark', ...input }),
+      reply: (id, author, text) => sayMark({ act: 'reply', mark_id: id, author, text }),
+      resolve: (id, author) => sayMark({ act: 'resolve', mark_id: id, author }),
+      reopen: (id, author) => sayMark({ act: 'reopen', mark_id: id, author }),
     },
 
     memory: {

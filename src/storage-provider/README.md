@@ -70,6 +70,22 @@ await corrections.list({ kind: 'participation', target_id: 'cer/p1' });  // olde
 Until it has run, a ceremony that names a kind of work is refused with that
 instruction and nothing is written. A ceremony that names none is written as before.
 
+## Marks (#218)
+
+What a person or an agent said about a place on the wheel (ontology-core's `Mark`), kept as
+append-only entries: `marks.jsonl`, or a `mark_entries` table the neon provider creates on
+first use. `markStore()` folds a mark's entries into its thread on every read
+(`rispecs/wheel-marks.spec.md`).
+
+```ts
+import { createProvider, markStore } from '@medicine-wheel/storage-provider';
+
+const marks = markStore(await createProvider());
+const mark = await marks.write({ act: 'mark', author, text: 'Why here?', kind: 'question', elements: ['being:x'] });
+await marks.write({ act: 'reply', mark_id: mark.id, author: agent, text: 'It began there.' });
+await marks.list();                               // the threads, oldest first
+```
+
 ## Before you upgrade a store to the version that brings governed edges
 
 An edge may name a governed kinship type (`kinship_type`) and keep the context that bounds it. Such an edge is identified by its two nodes and that name, so one pair of nodes can hold several of them. Two things follow for whoever runs a wheel. The reasons are in `rispecs/agent-kinship.spec.md`.

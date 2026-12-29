@@ -1,6 +1,7 @@
 /**
- * What the wheel canvas keeps in this browser: the marks a person left and the
- * seats they chose. The wheel's own records are never written from here.
+ * What the wheel canvas keeps in this browser: the seats a person chose, the
+ * marks they decided to keep here, and where their next marks go. The wheel's
+ * own records are never written from here: `wheel-marks.ts` does that.
  *
  * Seats have their own key. The named dispositions of `graph-layout-storage`
  * are in the other renderer's coordinates and stay as they are.
@@ -12,6 +13,7 @@ import { sanitizeGraphPositions } from "./graph-layout-storage";
 
 export const WHEEL_MARKS_STORAGE_KEY = "medicine-wheel:wheel-marks:v1";
 export const WHEEL_SEATS_STORAGE_KEY = "medicine-wheel:wheel-seats:v1";
+export const MARK_KEEPING_STORAGE_KEY = "medicine-wheel:mark-keeping:v1";
 
 interface StorageLike {
   getItem(key: string): string | null;
@@ -77,6 +79,26 @@ export function persistWheelMarks(
   storage: StorageLike | null = browserStorage(),
 ): boolean {
   return write(WHEEL_MARKS_STORAGE_KEY, marksFile(marks), storage);
+}
+
+/**
+ * Where a person's next mark goes, and the name they gave. `where` is `null`
+ * until they have said: nothing of theirs goes to the wheel before that.
+ */
+export interface MarkKeeping {
+  where: "wheel" | "browser" | null;
+  name: string;
+}
+
+export function loadMarkKeeping(storage: StorageLike | null = browserStorage()): MarkKeeping {
+  const kept = read(MARK_KEEPING_STORAGE_KEY, storage) as { where?: unknown; name?: unknown } | null;
+  const name = typeof kept?.name === "string" ? kept.name.trim() : "";
+  const where = kept?.where === "browser" ? "browser" : kept?.where === "wheel" && name ? "wheel" : null;
+  return { where, name };
+}
+
+export function persistMarkKeeping(keeping: MarkKeeping, storage: StorageLike | null = browserStorage()): boolean {
+  return write(MARK_KEEPING_STORAGE_KEY, keeping, storage);
 }
 
 export function loadWheelSeats(storage: StorageLike | null = browserStorage()): MWGraphNodePositions {

@@ -33,6 +33,8 @@ import {
   keepInDirection,
   layoutWheelScene,
   markSeat,
+  pinMarks,
+  polar,
   replyToMark,
   resolvePath,
   screenToWorld,
@@ -292,12 +294,33 @@ describe("the walk and the marks", () => {
     expect(markSeat(whole, area)).toBeNull();
   });
 
+  it("stands a mark about a direction or a kind inside it", () => {
+    const scene = layoutWheelScene(indexWheel(wheel()));
+    for (const focus of [...scene.sectors, ...scene.districts].map((s) => s.focus)) {
+      const seat = markSeat(scene, { elements: [focus] })!;
+      const direction = focus.split(":")[1].split("/")[0];
+      const sector = scene.sectors.find((s) => s.focus === `direction:${direction}`);
+      if (!sector) continue; // the heart has no direction to keep
+      const middle = polar(Math.hypot(seat.x, seat.y), (sector.a0 + sector.a1) / 2);
+      expect(Math.hypot(seat.x - middle.x, seat.y - middle.y), focus).toBeLessThan(Math.hypot(seat.x, seat.y) * 0.77);
+    }
+  });
+
+  it("gives marks on one being a place each, and keeps their numbers", () => {
+    const scene = layoutWheelScene(indexWheel(wheel()));
+    const on = (id: string, being: string) => stampMark({ kind: "comment", text: id, elements: [`being:${being}`] }, person, id, "2026-12-29");
+    const marks = [on("a", "w3"), { ...on("b", "w3"), status: "resolved" as const }, on("c", "w4"), on("d", "w3")];
+    expect(pinMarks(scene, marks).map((p) => [p.mark.id, p.n, p.nth])).toEqual([["a", 1, 0], ["c", 3, 0], ["d", 4, 1]]);
+  });
+
   it("is answered by the other side only", () => {
     const mark = stampMark({ kind: "comment", text: "Hello" }, person, "m1", "2026-12-29");
     expect(replyToMark(mark, person, "And also", "t").status).toBe("open");
     const answered = replyToMark(mark, agent, "Seen", "t");
     expect(answered.status).toBe("answered");
     expect(mark.replies).toBeUndefined();
+    expect(replyToMark(answered, person, "One more thing", "t").status).toBe("open");
+    expect(replyToMark({ ...answered, status: "resolved" }, person, "Thanks", "t").status).toBe("resolved");
   });
 
   it("keeps marks and seats in the browser, and survives a damaged store", () => {
