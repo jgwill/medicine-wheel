@@ -65,25 +65,31 @@ const CELL = 120;
 
 export function settleLabels(asks: readonly LabelAsk[], options: SettleOptions): SettledLabel[] {
   const { scale, fontSize, budget = Infinity, margin = 3 } = options;
-  const grid = new Map<string, WheelBox[]>();
-  const cells = (b: WheelBox): string[] => {
-    const out: string[] = [];
-    for (let cx = Math.floor(b.x / CELL); cx <= Math.floor((b.x + b.width) / CELL); cx++) {
-      for (let cy = Math.floor(b.y / CELL); cy <= Math.floor((b.y + b.height) / CELL); cy++) {
-        out.push(`${cx},${cy}`);
+  const grid = new Map<number, WheelBox[]>();
+  /** Visit the cells a plate touches, until `visit` says no. */
+  const each = (b: WheelBox, visit: (key: number) => boolean): boolean => {
+    const x1 = Math.floor((b.x + b.width) / CELL);
+    const y1 = Math.floor((b.y + b.height) / CELL);
+    for (let cx = Math.floor(b.x / CELL); cx <= x1; cx++) {
+      for (let cy = Math.floor(b.y / CELL); cy <= y1; cy++) {
+        if (!visit(cx * 100_003 + cy)) return false;
       }
     }
-    return out;
+    return true;
   };
   const occupy = (b: WheelBox): void => {
-    for (const key of cells(b)) {
+    each(b, (key) => {
       const held = grid.get(key);
       if (held) held.push(b);
       else grid.set(key, [b]);
-    }
+      return true;
+    });
   };
   const clear = (b: WheelBox): boolean =>
-    cells(b).every((key) => (grid.get(key) ?? []).every((held) => !boxesOverlap(held, b)));
+    each(b, (key) => {
+      for (const held of grid.get(key) ?? []) if (boxesOverlap(held, b)) return false;
+      return true;
+    });
 
   for (const b of options.taken ?? []) occupy(b);
 

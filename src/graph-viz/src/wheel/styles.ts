@@ -32,8 +32,8 @@ font-size:calc(14px*var(--mwc-ts));line-height:1.4;touch-action:none;-webkit-use
 .mwc-heart-word{fill:var(--mwc-soft);text-anchor:middle}
 .mwc-rest{transition:opacity .22s}
 .mwc-rest--dim{opacity:.16}
-.mwc-threads{fill:none;stroke:var(--mwc-thread);stroke-opacity:.2;stroke-width:1;vector-effect:non-scaling-stroke}
-.mwc-threads--gold{stroke:var(--mwc-gold);stroke-opacity:.6;stroke-width:1.5;stroke-dasharray:7 4}
+.mwc-threads{fill:none;stroke:var(--mwc-thread);stroke-opacity:calc(.22*var(--mwc-far,1));stroke-width:1;vector-effect:non-scaling-stroke}
+.mwc-threads--gold{stroke:var(--mwc-gold);stroke-opacity:calc(.7*var(--mwc-far,1));stroke-width:1.5;stroke-dasharray:7 4}
 .mwc--moving .mwc-threads--gold,.mwc--moving .mwc-thread--gold{animation:mwc-flow 1.6s linear infinite}
 @keyframes mwc-flow{to{stroke-dashoffset:-22}}
 .mwc-seats{fill:var(--c);stroke:var(--mwc-bg);stroke-width:1;vector-effect:non-scaling-stroke}

@@ -27,6 +27,7 @@ import React, {
   forwardRef,
   memo,
   useCallback,
+  useDeferredValue,
   useEffect,
   useId,
   useImperativeHandle,
@@ -85,6 +86,7 @@ import {
 } from './stage.js';
 import { WHEEL_CANVAS_CSS } from './styles.js';
 import {
+  boxesOverlap,
   fitBox,
   panBy,
   screenToWorld,
@@ -330,6 +332,18 @@ const Resting = memo(function Resting({ scene }: { scene: WheelScene }) {
   );
 });
 
+/**
+ * The labels near the pane. All of them are settled, so a label never jumps as
+ * the wheel moves, and only those within reach of the eye are put on the page.
+ * The window moves by half panes, so most of a pan changes nothing.
+ */
+function nearPane(labels: readonly SettledLabel[], col: number, row: number, w: number, h: number): SettledLabel[] {
+  const x0 = (col - 1) * (w / 2);
+  const y0 = (row - 1) * (h / 2);
+  const pane = { x: x0, y: y0, width: w * 2, height: h * 2 };
+  return labels.filter((l) => boxesOverlap(l.box, pane));
+}
+
 const Words = memo(function Words({
   labels,
   size,
@@ -357,6 +371,8 @@ const Words = memo(function Words({
 const TOUCH_SLOP = 8;
 const MOUSE_SLOP = 3;
 const LONG_PRESS_MS = 500;
+/** Below this radius on screen a being is a speck: a click selects it, a double-click opens what it stands in. */
+const SPECK_PX = 7;
 /** Px at the bottom of the pane kept for the controls when a level is framed. */
 const HUD_ROOM = 48;
 
@@ -394,6 +410,8 @@ const HELP: [string, string][] = [
   ['W', 'weave a relation: tap one being, then the other'],
   ['+ − 0', 'zoom in, out, whole level'],
 ];
+
+const plainWord = (): string => '';
 
 const typing = (target: EventTarget | null): boolean => {
   const el = target as HTMLElement | null;
@@ -721,7 +739,9 @@ export const WheelCanvas = forwardRef<WheelCanvasHandle, WheelCanvasProps>(funct
 
   // ── Words ──
   const fontSize = 12.5 * textScale;
-  const bucket = scaleStep(view.scale);
+  // Resettling waits for the hand: until it is done the words of the last step
+  // scale with the wheel, so a zoom never stops for them.
+  const bucket = useDeferredValue(scaleStep(view.scale));
   const closeness = Math.max(1, bucket / scaleStep(fitView.scale || 1));
   const districtWords = useMemo(() => {
     if (scene.level !== 'wheel' || !showLabels) return [];
@@ -750,6 +770,11 @@ export const WheelCanvas = forwardRef<WheelCanvasHandle, WheelCanvasProps>(funct
       },
     );
   }, [scene, byDegree, bucket, closeness, districtWords, fontSize, showLabels, size.w, size.h, textScale]);
+
+  // Label plates are in px at `bucket`, so the pane is placed in the same px.
+  const col = size.w ? Math.floor((-view.x * (bucket / view.scale)) / (size.w / 2)) : 0;
+  const row = size.h ? Math.floor((-view.y * (bucket / view.scale)) / (size.h / 2)) : 0;
+  const wordsHere = useMemo(() => nearPane(restingWords, col, row, size.w, size.h), [restingWords, col, row, size.w, size.h]);
 
   const litWords = useMemo(() => {
     if (!dim) return { beings: [] as SettledLabel[], threads: [] as SettledLabel[] };
@@ -958,7 +983,9 @@ export const WheelCanvas = forwardRef<WheelCanvasHandle, WheelCanvasProps>(funct
       }
       return;
     }
-    if (hit.being) {
+    // Seen from far, a double-click means the ground and not the speck under it.
+    const speck = !!hit.being && scene.level !== 'being' && hit.being.r * viewRef.current.scale < SPECK_PX;
+    if (hit.being && !(doubled && speck)) {
       if (doubled && hit.being.id !== scene.centre) stepInto(`being:${hit.being.id}`);
       else select(hit.being.id);
       return;
@@ -1130,6 +1157,13 @@ export const WheelCanvas = forwardRef<WheelCanvasHandle, WheelCanvasProps>(funct
     }
   };
 
+  // A card or a form that closes takes the focus with it. The canvas takes it
+  // back, or the next key would go to the page.
+  const hasFocus = useRef(false);
+  useEffect(() => {
+    if (hasFocus.current && document.activeElement === document.body) svgRef.current?.focus({ preventScroll: true });
+  });
+
   useImperativeHandle(ref, () => ({ fit, show, play, element: () => svgRef.current }), [fit, show, play]);
 
   // ── Drawing helpers ──
@@ -1175,6 +1209,16 @@ export const WheelCanvas = forwardRef<WheelCanvasHandle, WheelCanvasProps>(funct
       style={{ height, ['--mwc-ts' as string]: textScale }}
       data-mode={paneMode}
       data-level={scene.level}
+      onFocus={() => {
+        hasFocus.current = true;
+      }}
+      onBlur={(e) => {
+        const left = e.target;
+        if (e.relatedTarget === null) setTimeout(() => {
+          if (left.isConnected && document.activeElement === document.body) hasFocus.current = false;
+        });
+        else if (!e.currentTarget.contains(e.relatedTarget)) hasFocus.current = false;
+      }}
       onKeyDown={onKeyDown}
       onKeyUp={(e) => {
         if (e.key === ' ') spaceHeld.current = false;
@@ -1205,9 +1249,13 @@ export const WheelCanvas = forwardRef<WheelCanvasHandle, WheelCanvasProps>(funct
         <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
           <g key={levelKey} className={moving ? 'mwc-bloom' : undefined}>
             <Ground scene={scene} uid={uid} lit={groundLit} />
-            <g className={`mwc-rest${dim || ghost ? ' mwc-rest--dim' : ''}`}>
+            {/* Threads keep one px at any scale, so from far they thin out or they would fill the wheel. */}
+            <g
+              className={`mwc-rest${dim || ghost ? ' mwc-rest--dim' : ''}`}
+              style={{ ['--mwc-far' as string]: Math.max(0.35, Math.min(1, bucket / 0.6)) }}
+            >
               <Resting scene={scene} />
-              {!dim && !ghost && <Words labels={restingWords} size={fontSize} scale={bucket} look={() => ''} />}
+              {!dim && !ghost && <Words labels={wordsHere} size={fontSize} scale={bucket} look={plainWord} />}
             </g>
             {!dim && (
               <Words
@@ -1362,11 +1410,11 @@ export const WheelCanvas = forwardRef<WheelCanvasHandle, WheelCanvasProps>(funct
           <strong>{now.title ?? ownTour.settings.name}</strong> <small>{step + 1} / {ownTour.steps.length}</small>
           <p>{now.say}</p>
           <div className="mwc-row">
-            <button type="button" disabled={step === 0} onClick={() => setStep(step - 1)} aria-label="Previous step">‹ Back</button>
+            <button type="button" aria-disabled={step === 0} onClick={() => setStep(Math.max(0, step - 1))} aria-label="Previous step">‹ Back</button>
             <button type="button" className="mwc-main" onClick={() => (step === ownTour.steps.length - 1 && !playing ? (setStep(0), setPlaying(true)) : setPlaying(!playing))}>
               {playing ? 'Pause' : step === ownTour.steps.length - 1 ? 'Again' : 'Play'}
             </button>
-            <button type="button" disabled={step === ownTour.steps.length - 1} onClick={() => setStep(step + 1)} aria-label="Next step">Next ›</button>
+            <button type="button" aria-disabled={step === ownTour.steps.length - 1} onClick={() => setStep(Math.min(ownTour.steps.length - 1, step + 1))} aria-label="Next step">Next ›</button>
             {ownTour.steps.length <= 24 && <span className="mwc-dots" aria-hidden="true">{ownTour.steps.map((_, i) => <i key={i} data-on={i <= step || undefined} />)}</span>}
           </div>
         </section>

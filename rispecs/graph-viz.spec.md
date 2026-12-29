@@ -227,6 +227,42 @@ import { MedicineWheelFlowGraph } from '@medicine-wheel/graph-viz/interactive';
 
 ---
 
+## The Whole Wheel (`./wheel`)
+
+People create an understanding of the whole wheel by moving through it. `<WheelCanvas>` draws every
+being and relation on one surface, and each step inside answers a narrower question with the same
+hands. It follows the stateloom canvas (jgwill/smcraft, Specs 74 and 83): props in and callbacks out,
+one viewport, drilling, settled labels, a stage and marks. It depends on React only.
+
+**Levels.** A path of focus names: `[]` the whole wheel, `direction:<d>`, `kind:<d>/<kind>`,
+`being:<id>`. A path that names something the data does not hold stops there. At the `being` level each
+relative stands in its own direction, one or two steps out. A relative with more than 40 relations is
+shown and not expanded, and the canvas says how many beings it holds back.
+
+**Laws of the seat.**
+
+- A being is drawn in its own direction, and a hand cannot leave it in another.
+- Each direction keeps a quarter of the wheel. A crowded direction spreads its beings closer.
+- Beings of one kind share a band, in date order sunwise and then outward. No two seats overlap.
+- Beings without a direction sit at the heart. The canvas gives them no direction of its own.
+- The same data and path give the same seats.
+
+**Laws of the word.**
+
+- A label takes a clear spot or is not printed. The most related beings choose first.
+- A relation that names an absent being is counted in the help panel and not drawn.
+- A tour made by `sunwiseTour` contains only numbers counted from the data.
+
+**The stage and the marks.** A tour step lights elements and says one thing. A mark points at beings, a
+kind or an area, keeps its words and replies, and is answered only by the other side. A mark on a being
+follows it into every level. A mark on an area belongs to the level it was drawn on. Both use
+stateloom's field names. Neither changes the wheel.
+
+**Reach.** Every act has a key. The selected being is announced, its relations are listed as buttons, a
+node type is a shape as well as a place, and word size is the reader's to set.
+
+---
+
 ## RSIS Visualization Utilities
 
 ```typescript
