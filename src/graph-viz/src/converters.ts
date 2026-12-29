@@ -46,6 +46,8 @@ export function edgesToGraphLinks(edges: RelationalEdge[]): MWGraphLink[] {
     style: edge.ceremony_honored ? 'ceremony' as LinkStyle : 'solid' as LinkStyle,
     width: 1 + edge.strength * 2,
     curvature: 0.15,
+    // The words that say why the relation holds, for a renderer that shows them.
+    ...(edge.description ? { metadata: { description: edge.description } } : {}),
   }));
 }
 

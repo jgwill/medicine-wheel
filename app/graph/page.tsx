@@ -47,6 +47,14 @@ import {
   loadStoredGraphAnimationPreference,
   persistGraphAnimationPreference,
 } from "@/lib/graph-animation-storage";
+import {
+  loadWheelMarks,
+  loadWheelSeats,
+  marksFile,
+  persistWheelMarks,
+  persistWheelSeats,
+} from "@/lib/wheel-canvas-storage";
+import { replyToMark, stampMark, type WheelMark } from "@medicine-wheel/graph-viz/wheel";
 import { toast } from "sonner";
 
 // React Flow touches `window`/`document`, so the interactive renderer is
@@ -65,6 +73,30 @@ const MedicineWheelFlowGraph = dynamic(
     ),
   },
 );
+
+// The whole wheel as one canvas: drill, find, tours and marks. It needs no
+// React Flow, and measures its pane, so it too is loaded client-side only.
+const WheelCanvas = dynamic(
+  () => import("@medicine-wheel/graph-viz/wheel").then((m) => m.WheelCanvas),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex items-center justify-center h-[600px] text-gray-500">
+        Loading the wheel…
+      </div>
+    ),
+  },
+);
+
+/** Who speaks when a mark is left from this page. The wheel has no sign-in yet. */
+const MARK_AUTHOR = { id: "graph-page", name: "You", role: "person" } as const;
+
+type GraphView = "canvas" | "wheel" | "lineage";
+const GRAPH_VIEWS: { id: GraphView; label: string; title: string }[] = [
+  { id: "canvas", label: "Wheel", title: "The whole wheel: step into a direction, a kind or a being" },
+  { id: "wheel", label: "Dispositions", title: "Place beings by hand and keep named arrangements" },
+  { id: "lineage", label: "Lineage", title: "Lay the beings out by when they happened, left to right" },
+];
 
 const GRAPH_COMPONENT_LINKS = [
   { href: "/nodes", label: "Nodes", icon: CircleDot },
@@ -133,7 +165,11 @@ export default function GraphPage() {
    * `created_at` is when the wheel LEARNED of a node, and 34 of 76 episodes
    * disagreed with it, episode 001 by four months.
    */
-  const [layoutMode, setLayoutMode] = useState<"wheel" | "lineage">("wheel");
+  const [view, setView] = useState<GraphView>("canvas");
+  const layoutMode = view === "lineage" ? "lineage" : "wheel";
+  const [wheelPath, setWheelPath] = useState<string[]>([]);
+  const [wheelSeats, setWheelSeats] = useState<MWGraphNodePositions>({});
+  const [marks, setMarks] = useState<WheelMark[]>([]);
   const [lineageMeta, setLineageMeta] = useState<{
     span: { from: string; to: string } | null;
     undated: number;
@@ -167,7 +203,9 @@ export default function GraphPage() {
     const apply = () => {
       setIsMobile(mq.matches);
       setGraphHeight(
-        mq.matches ? Math.max(360, Math.round(window.innerHeight * 0.66)) : 600,
+        mq.matches
+          ? Math.max(360, Math.round(window.innerHeight * 0.66))
+          : Math.max(600, window.innerHeight - 190),
       );
     };
     apply();
@@ -213,7 +251,9 @@ export default function GraphPage() {
       // with a filter. `focusedNodeId` already existed and only zooms the
       // viewport — every one of the 205 nodes stays mounted, so "focus" was
       // never a way to look at less. Scope replaces the data.
-      if (scopeId) {
+      // The wheel canvas steps inside a being without leaving the whole, so it
+      // always reads the whole.
+      if (scopeId && view !== "canvas") {
         const res = await fetch(
           `/api/nodes/${encodeURIComponent(scopeId)}/web?depth=${scopeDepth}`,
         );
@@ -256,7 +296,7 @@ export default function GraphPage() {
     } finally {
       setLoading(false);
     }
-  }, [scopeId, scopeDepth]);
+  }, [scopeId, scopeDepth, view]);
 
   useEffect(() => {
     loadData();
@@ -271,6 +311,8 @@ export default function GraphPage() {
 
   useEffect(() => {
     setAnimationsEnabled(loadStoredGraphAnimationPreference());
+    setWheelSeats(loadWheelSeats());
+    setMarks(loadWheelMarks());
   }, []);
 
   // Deep links: ?node=<id> focuses a being; ?direction=<dir> keeps that
@@ -285,6 +327,7 @@ export default function GraphPage() {
     if (scope) {
       setScopeId(scope);
       setFocusedNodeId(scope);
+      setWheelPath([`being:${scope}`]);
     }
     const direction = params.get("direction");
     if (direction && (DIRECTION_NAMES as readonly string[]).includes(direction)) {
@@ -296,13 +339,13 @@ export default function GraphPage() {
   // way out that needs no aiming, which matters when the reason you scoped was
   // that you could not find anything.
   useEffect(() => {
-    if (!scopeId) return;
+    if (!scopeId || view === "canvas") return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setScopeId(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [scopeId]);
+  }, [scopeId, view]);
 
   // Surface the deep-linked node in the side panel once data arrives.
   useEffect(() => {
@@ -326,6 +369,12 @@ export default function GraphPage() {
    * subject, and drawing it at full weight makes the one true container compete
    * with the thing you were looking at.
    */
+  // The canvas marks its own centre and hubs, so it takes the data unmarked.
+  const canvasData = useMemo<MWGraphData>(
+    () => (focusedNodeId ? { ...graph, focusedNodeId } : graph),
+    [graph, focusedNodeId],
+  );
+
   const graphData = useMemo<MWGraphData>(() => {
     const hubIds = new Set((scopeMeta?.hubs ?? []).map((h) => h.id));
     const marked =
@@ -362,7 +411,8 @@ export default function GraphPage() {
    */
   const LABEL_LEGIBLE_UP_TO = 35;
   const labelsAutoSuppressed = graph.nodes.length > LABEL_LEGIBLE_UP_TO;
-  const labelsVisible = showLabels ?? !labelsAutoSuppressed;
+  // The wheel canvas settles its labels, so it prints what fits at any count.
+  const labelsVisible = showLabels ?? (view === "canvas" || !labelsAutoSuppressed);
 
   useEffect(() => {
     layoutStoreRef.current = layoutStore;
@@ -467,7 +517,7 @@ export default function GraphPage() {
   );
 
   const handleRelationCreate = useCallback(
-    async (sourceId: string, targetId: string) => {
+    async (sourceId: string, targetId: string, relationType = "speaks-with") => {
       try {
         const res = await fetch("/api/edges", {
           method: "POST",
@@ -475,12 +525,12 @@ export default function GraphPage() {
           body: JSON.stringify({
             from_id: sourceId,
             to_id: targetId,
-            relationship_type: "speaks-with",
+            relationship_type: relationType,
             strength: 0.5,
           }),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        toast.success("Relation woven — speaks-with");
+        toast.success(`Relation woven — ${relationType}`);
       } catch {
         toast.error("Could not save the relation — restoring the canvas");
       } finally {
@@ -490,6 +540,33 @@ export default function GraphPage() {
     },
     [loadData],
   );
+
+  const changeMarks = useCallback((change: (marks: WheelMark[]) => WheelMark[]) => {
+    setMarks((current) => {
+      const next = change(current);
+      if (!persistWheelMarks(next)) toast.error("Could not keep the mark in this browser");
+      return next;
+    });
+  }, []);
+
+  const downloadMarks = useCallback(() => {
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(marksFile(marks), null, 2)], { type: "application/json" }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "medicine-wheel.marks.json";
+    link.click();
+    URL.revokeObjectURL(url);
+  }, [marks]);
+
+  const moveSeat = useCallback((id: string, position: { x: number; y: number }) => {
+    setWheelSeats((current) => {
+      const next = { ...current, [id]: position };
+      persistWheelSeats(next);
+      return next;
+    });
+  }, []);
 
   const handleAnimationsEnabledChange = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
@@ -523,7 +600,9 @@ export default function GraphPage() {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const { node } = await res.json();
         // Seat the new being exactly where the circle was opened.
-        if (node?.id) {
+        if (node?.id && view === "canvas") {
+          moveSeat(node.id, request.position);
+        } else if (node?.id) {
           saveLayoutStore(
             upsertActiveGraphLayout(layoutStoreRef.current, {
               [node.id]: request.position,
@@ -537,7 +616,7 @@ export default function GraphPage() {
         await loadData();
       }
     },
-    [loadData, saveLayoutStore],
+    [loadData, saveLayoutStore, view, moveSeat],
   );
 
   const handleEdgeCeremonyRequest = useCallback(
@@ -589,22 +668,37 @@ export default function GraphPage() {
               <span className="text-2xl sm:text-3xl">🔮</span> Medicine Wheel Graph
             </h1>
             <p className="text-gray-400 text-xs sm:text-sm mt-1">
-              Interactive relational web — tap a being, drag, pan, and pinch to zoom
+              {view === "canvas"
+                ? "Double-click a direction, a kind or a being to step inside. Press ? on the wheel for every key."
+                : "Interactive relational web — tap a being, drag, pan, and pinch to zoom"}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <div role="group" aria-label="View" className="inline-flex overflow-hidden rounded border border-white/15">
+              {GRAPH_VIEWS.map((v) => (
+                <button
+                  key={v.id}
+                  onClick={() => setView(v.id)}
+                  aria-pressed={view === v.id}
+                  title={v.title}
+                  className={`min-h-11 px-3 py-1.5 text-sm ${view === v.id ? "bg-yellow-400/20 text-yellow-200" : "bg-white/5 hover:bg-white/10"}`}
+                >
+                  {v.label}
+                </button>
+              ))}
+            </div>
             <button
               onClick={() => setShowLabels(!labelsVisible)}
               className={`min-h-11 px-3 py-1.5 rounded text-sm ${labelsVisible ? "bg-white/10" : "bg-white/5"}`}
               title={
-                showLabels === null && labelsAutoSuppressed
+                view !== "canvas" && showLabels === null && labelsAutoSuppressed
                   ? `Off by default above ${LABEL_LEGIBLE_UP_TO} nodes — they overlap into bands`
                   : undefined
               }
             >
               Labels {labelsVisible ? "ON" : "OFF"}
             </button>
-            <button
+            {view === "wheel" && <button
               onClick={() =>
                 setRadialSnap((s) => (s === "off" ? "ring" : s === "ring" ? "sector" : "off"))
               }
@@ -612,25 +706,14 @@ export default function GraphPage() {
               title="Radial snapping: the wheel guides dragged beings — ring keeps them in their band, sector also inside their quadrant"
             >
               Snap {radialSnap === "off" ? "OFF" : radialSnap.toUpperCase()}
-            </button>
-            <button
-              onClick={() => setLayoutMode(layoutMode === "wheel" ? "lineage" : "wheel")}
-              className={`min-h-11 px-3 py-1.5 rounded text-sm ${layoutMode === "lineage" ? "bg-yellow-400/20 text-yellow-200" : "bg-white/5 hover:bg-white/10"}`}
-              title={
-                layoutMode === "wheel"
-                  ? "Lay the beings out by when they happened, left to right"
-                  : "Return to the four-direction wheel"
-              }
-            >
-              {layoutMode === "wheel" ? "Wheel" : "Lineage"}
-            </button>
+            </button>}
             <button onClick={loadData} className="min-h-11 px-3 py-1.5 rounded text-sm bg-white/5 hover:bg-white/10 inline-flex items-center gap-2">
               <RefreshCw className="h-4 w-4" /> Refresh
             </button>
           </div>
         </div>
 
-        {scopeId && (
+        {scopeId && view !== "canvas" && (
           <div className="mb-3 rounded-xl border border-yellow-400/30 bg-yellow-400/5 px-3 py-2 text-sm">
             {/* min-w-0 on the growing child, so a long chronicle id truncates
                 instead of pushing the depth control and the exit off-screen —
@@ -713,7 +796,7 @@ export default function GraphPage() {
 
         <div className="flex flex-col lg:flex-row gap-4 lg:gap-6">
           <div className="relative flex-1 rounded-xl border border-white/10 overflow-hidden">
-            {!loading && graph.nodes.length > 0 && (
+            {!loading && graph.nodes.length > 0 && view !== "canvas" && (
               <label className="absolute right-3 top-3 z-10 inline-flex items-center gap-2 rounded-md border border-white/10 bg-[#0a0a1a]/80 px-2 py-1 text-[11px] text-gray-300 shadow-sm backdrop-blur">
                 <input
                   type="checkbox"
@@ -733,6 +816,40 @@ export default function GraphPage() {
                 <p>No relational nodes yet.</p>
                 <p className="text-sm mt-1">Create nodes via the Nodes page.</p>
               </div>
+            ) : view === "canvas" ? (
+              <WheelCanvas
+                data={canvasData}
+                height={graphHeight}
+                path={wheelPath}
+                onPathChange={setWheelPath}
+                showLabels={labelsVisible}
+                animationsEnabled={animationsEnabled}
+                showMiniMap={!isMobile}
+                highlightDirection={highlightDirection}
+                nodePositions={wheelSeats}
+                onNodeMove={moveSeat}
+                onSelect={setSelectedNode}
+                onNodeOpen={navigateToNode}
+                onRelationCreate={handleRelationCreate}
+                onNodeCreateRequest={handleNodeCreateRequest}
+                onEdgeCeremonyRequest={handleEdgeCeremonyRequest}
+                onEdgeDeleteRequest={handleEdgeDeleteRequest}
+                marks={marks}
+                onMarkAdd={(draft) =>
+                  changeMarks((all) => [
+                    ...all,
+                    stampMark(draft, MARK_AUTHOR, `mark-${Date.now().toString(36)}`, new Date().toISOString()),
+                  ])
+                }
+                onMarkReply={(id, text) =>
+                  changeMarks((all) =>
+                    all.map((m) => (m.id === id ? replyToMark(m, MARK_AUTHOR, text, new Date().toISOString()) : m)),
+                  )
+                }
+                onMarkResolve={(id) =>
+                  changeMarks((all) => all.map((m) => (m.id === id ? { ...m, status: "resolved" } : m)))
+                }
+              />
             ) : (
               <MedicineWheelFlowGraph
                 data={graphData}
@@ -807,6 +924,44 @@ export default function GraphPage() {
             )}
 
             <div className="space-y-4">
+            {view === "canvas" ? (
+            <div className="rounded-lg border border-white/10 p-4 space-y-3">
+              <h3 className="text-sm font-semibold text-gray-400">This wheel, here</h3>
+              <p className="text-xs text-gray-400">
+                {marks.filter((m) => m.status !== "resolved").length} open marks
+                {marks.length > 0 && ` of ${marks.length}`} · {Object.keys(wheelSeats).length} beings placed by hand. Both are kept in this browser.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={downloadMarks}
+                  disabled={marks.length === 0}
+                  title="A .marks.json file an agent can read"
+                  className="min-h-9 rounded-md bg-white/10 px-3 text-xs hover:bg-white/15 disabled:opacity-50"
+                >
+                  Download marks
+                </button>
+                <button
+                  onClick={() => {
+                    setWheelSeats({});
+                    persistWheelSeats({});
+                  }}
+                  disabled={Object.keys(wheelSeats).length === 0}
+                  className="min-h-9 rounded-md bg-white/10 px-3 text-xs hover:bg-white/15 disabled:opacity-50"
+                >
+                  Return beings to their seats
+                </button>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-gray-300">
+                <input
+                  type="checkbox"
+                  checked={animationsEnabled}
+                  onChange={handleAnimationsEnabledChange}
+                  className="h-4 w-4 accent-yellow-400"
+                />
+                Animation
+              </label>
+            </div>
+            ) : (
             <div className="rounded-lg border border-white/10 p-4">
               <h3 className="text-sm font-semibold text-gray-400 mb-3">Dispositions</h3>
               <div className="space-y-3">
@@ -855,6 +1010,7 @@ export default function GraphPage() {
                 </p>
               </div>
             </div>
+            )}
 
             <div className="rounded-lg border border-white/10 p-4">
               <h3 className="text-sm font-semibold text-gray-400 mb-3">Related</h3>
@@ -896,7 +1052,11 @@ export default function GraphPage() {
                   <div><span className="text-xs text-gray-500">ID</span><p className="text-xs text-gray-400 font-mono break-all">{selectedNode.id}</p></div>
                   {scopeId !== selectedNode.id && (
                     <button
-                      onClick={() => setScopeId(selectedNode.id)}
+                      onClick={() =>
+                        view === "canvas"
+                          ? setWheelPath([`being:${selectedNode.id}`])
+                          : setScopeId(selectedNode.id)
+                      }
                       className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-yellow-400/15 px-3 py-2 text-sm text-yellow-200 hover:bg-yellow-400/25"
                     >
                       <Route className="h-4 w-4" /> Show only its neighbourhood
