@@ -832,8 +832,10 @@ export const WheelCanvas = forwardRef<WheelCanvasHandle, WheelCanvasProps>(funct
       const p = screenToWorld(v, screen);
       const being = beingAt(scene, p, (coarse ? 14 : 4) / v.scale);
       if (being) return { being, thread: null };
-      const lines = lit.threads.length ? lit.threads : scene.level === 'being' || v.scale > fitView.scale * 1.8 ? scene.threads : [];
-      return { being: null, thread: threadAt(lines, p, (coarse ? 14 : 6) / v.scale) };
+      // A lit thread answers first. The others answer where they can be told apart.
+      const reach = (coarse ? 14 : 6) / v.scale;
+      const apart = scene.level === 'being' || v.scale > fitView.scale * 1.8;
+      return { being: null, thread: threadAt(lit.threads, p, reach) ?? (apart ? threadAt(scene.threads, p, reach) : null) };
     },
     [scene, lit.threads, fitView.scale],
   );
