@@ -26,6 +26,9 @@ import type {
   NewCorrectionRecord,
   CorrectionFilters,
   CorrectionRecord,
+  MarkEntryFilters,
+  MarkEntryRecord,
+  NewMarkEntryRecord,
 } from './interface.js';
 import {
   NodeNotFoundError,
@@ -35,9 +38,11 @@ import {
   ParticipationsUnavailableError,
   CorrectionExistsError,
   CorrectionsUnavailableError,
+  MarksUnavailableError,
 } from './interface.js';
 import { filterAndOrderParticipations, numberParticipation } from './participation-records.js';
 import { filterAndOrderCorrections, numberCorrection } from './correction-records.js';
+import { matchesMarkEntryFilters, numberMarkEntry } from './mark-records.js';
 import {
   mergePlanPerspectiveRecords,
   matchesPlanPerspectiveFilters,
@@ -68,6 +73,7 @@ export class NeonProvider implements StorageProvider {
   private sql: NeonQueryFunction | null = null;
   private participationsReady: Promise<void> | null = null;
   private correctionsReady: Promise<void> | null = null;
+  private marksReady: Promise<void> | null = null;
   private ceremoniesHaveWorkKind = false;
 
   // connect() creates the tables below when they are missing. It never creates
@@ -922,6 +928,58 @@ export class NeonProvider implements StorageProvider {
 
   async listCorrections(filters: CorrectionFilters = {}): Promise<CorrectionRecord[]> {
     return filterAndOrderCorrections(await this.readCorrections(filters), filters);
+  }
+
+  // ── Marks (jgwill/medicine-wheel#218) ──
+  // Created on first use, as corrections are. The id is the primary key, so an
+  // entry is never replaced.
+
+  private ensureMarkEntriesTable(): Promise<void> {
+    if (!this.marksReady) {
+      this.marksReady = (async () => {
+        await this.db`
+          CREATE TABLE IF NOT EXISTS mark_entries (
+            id TEXT PRIMARY KEY,
+            payload JSONB NOT NULL,
+            mark_id TEXT NOT NULL,
+            at TEXT NOT NULL,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+          )
+        `;
+        await this.db`CREATE INDEX IF NOT EXISTS idx_mark_entries_mark_id ON mark_entries(mark_id)`;
+      })().catch((error: unknown) => {
+        this.marksReady = null;
+        const message = error instanceof Error ? error.message : String(error);
+        throw new MarksUnavailableError('neon', `the mark_entries table could not be created (${message})`);
+      });
+    }
+    return this.marksReady;
+  }
+
+  async appendMarkEntry(record: NewMarkEntryRecord): Promise<MarkEntryRecord> {
+    // Two replies written at once take the same next number and collide on the
+    // primary key. The second one numbers again.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const stored = numberMarkEntry(record, await this.listMarkEntries({ mark_id: record.mark_id }));
+      const rows = await this.db`
+        INSERT INTO mark_entries (id, payload, mark_id, at)
+        VALUES (${stored.id}, ${JSON.stringify(stored)}, ${stored.mark_id}, ${stored.at})
+        ON CONFLICT (id) DO NOTHING
+        RETURNING id
+      `;
+      if (rows.length > 0) return stored;
+    }
+    throw new Error(`Could not number an entry of ${record.mark_id}: five concurrent writes took the next number.`);
+  }
+
+  async listMarkEntries(filters: MarkEntryFilters = {}): Promise<MarkEntryRecord[]> {
+    await this.ensureMarkEntriesTable();
+    const rows = filters.mark_id !== undefined
+      ? await this.db`SELECT payload FROM mark_entries WHERE mark_id = ${filters.mark_id}`
+      : await this.db`SELECT payload FROM mark_entries`;
+    return rows
+      .map((row) => parseJsonValue<MarkEntryRecord | null>(row.payload, null))
+      .filter((record): record is MarkEntryRecord => record !== null && matchesMarkEntryFilters(record, filters));
   }
 
   private async ensureMemoryConversationsTable(): Promise<void> {

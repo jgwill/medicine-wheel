@@ -25,6 +25,9 @@ import type {
   NewCorrectionRecord,
   CorrectionFilters,
   CorrectionRecord,
+  MarkEntryFilters,
+  MarkEntryRecord,
+  NewMarkEntryRecord,
 } from './interface.js';
 import {
   NodeNotFoundError,
@@ -48,6 +51,7 @@ import { filterInquiryWeaves } from './inquiry-weaves.js';
 import { filterAndOrderDiaryEntries } from './diary-records.js';
 import { filterAndOrderParticipations, numberParticipation } from './participation-records.js';
 import { filterAndOrderCorrections, numberCorrection } from './correction-records.js';
+import { matchesMarkEntryFilters, numberMarkEntry } from './mark-records.js';
 import { matchesCeremonyEventFilters } from './ceremony-events.js';
 import {
   mergeCaptureRecords,
@@ -107,6 +111,7 @@ export class JsonlProvider implements StorageProvider {
   private readonly memoryConversationsFile: string;
   private readonly participationsFile: string;
   private readonly correctionsFile: string;
+  private readonly marksFile: string;
 
   constructor(dataDir?: string) {
     this.dataDir = path.resolve(dataDir ?? resolveProjectDataDir());
@@ -121,6 +126,7 @@ export class JsonlProvider implements StorageProvider {
     this.memoryConversationsFile = path.join(this.dataDir, 'memory-conversations.jsonl');
     this.participationsFile = path.join(this.dataDir, 'participations.jsonl');
     this.correctionsFile = path.join(this.dataDir, 'corrections.jsonl');
+    this.marksFile = path.join(this.dataDir, 'marks.jsonl');
   }
 
   async connect(): Promise<void> {
@@ -550,6 +556,22 @@ export class JsonlProvider implements StorageProvider {
 
   async listCorrections(filters: CorrectionFilters = {}): Promise<CorrectionRecord[]> {
     return filterAndOrderCorrections(readJsonl<CorrectionRecord>(this.correctionsFile), filters);
+  }
+
+  // ── Marks (jgwill/medicine-wheel#218) ──
+  // marks.jsonl is append-only: a mark, a reply and a resolution are one new
+  // line each, and no line is ever rewritten.
+
+  async appendMarkEntry(record: NewMarkEntryRecord): Promise<MarkEntryRecord> {
+    return withWriteLock(this.marksFile, () => {
+      const stored = numberMarkEntry(record, readJsonl<MarkEntryRecord>(this.marksFile));
+      appendJsonl(this.marksFile, stored);
+      return stored;
+    });
+  }
+
+  async listMarkEntries(filters: MarkEntryFilters = {}): Promise<MarkEntryRecord[]> {
+    return readJsonl<MarkEntryRecord>(this.marksFile).filter((record) => matchesMarkEntryFilters(record, filters));
   }
 
   private async upsertById<T extends { id: string }>(filePath: string, item: T): Promise<void> {

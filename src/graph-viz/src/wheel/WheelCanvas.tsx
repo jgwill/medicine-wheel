@@ -76,7 +76,7 @@ import {
   beingsOf,
   holdFor,
   levelName,
-  markSeat,
+  pinMarks,
   sunwiseTour,
   wheelElementsByFocus,
   type WheelMark,
@@ -1186,14 +1186,7 @@ export const WheelCanvas = forwardRef<WheelCanvasHandle, WheelCanvasProps>(funct
     for (const { link } of index.links) if (link.label) count.set(link.label, (count.get(link.label) ?? 0) + 1);
     return [...count].sort((a, b) => b[1] - a[1]).map(([type]) => type);
   }, [index]);
-  const pins = useMemo(
-    () =>
-      (marks ?? []).flatMap((mark, i) => {
-        const seat = mark.status === 'resolved' ? null : markSeat(scene, mark);
-        return seat ? [{ mark, seat, n: i + 1 }] : [];
-      }),
-    [marks, scene],
-  );
+  const pins = useMemo(() => pinMarks(scene, marks ?? []), [marks, scene]);
   const groundLit = [hover?.sector, ...(stageLit ?? []), highlightDirection && `direction:${highlightDirection}`]
     .filter((s): s is string => !!s && !s.startsWith('being:'))
     .join('\n');
@@ -1359,8 +1352,10 @@ export const WheelCanvas = forwardRef<WheelCanvasHandle, WheelCanvasProps>(funct
         </div>
       )}
 
-      {pins.map(({ mark, seat, n }) => {
-        const at = worldToScreen(view, seat);
+      {pins.map(({ mark, seat, n, nth }) => {
+        // Pins on one seat stand side by side, five to a row, so none covers another.
+        const { x, y } = worldToScreen(view, seat);
+        const at = { x: x + (nth % 5) * 32, y: y - Math.floor(nth / 5) * 32 };
         if (at.x < 0 || at.y < 0 || at.x > size.w || at.y > size.h + 30) return null;
         return (
           <button

@@ -51,6 +51,9 @@ export type {
   CorrectionRecord,
   NewCorrectionRecord,
   CorrectionFilters,
+  MarkEntryRecord,
+  NewMarkEntryRecord,
+  MarkEntryFilters,
 } from './interface.js';
 
 // Capture vocabulary as values — checkable from plain JavaScript
@@ -65,6 +68,8 @@ export {
   ParticipationsUnavailableError,
   CorrectionExistsError,
   CorrectionsUnavailableError,
+  MarkNotFoundError,
+  MarksUnavailableError,
 } from './interface.js';
 
 // Participation numbering, filters and ordering (shared across providers), and
@@ -85,6 +90,10 @@ export {
   correctionStore,
 } from './correction-records.js';
 export type { CorrectionStore } from './correction-records.js';
+
+// Mark entries: numbering, filters, and the mark operations of a provider (#218)
+export { matchesMarkEntryFilters, numberMarkEntry, markStore } from './mark-records.js';
+export type { MarkStore } from './mark-records.js';
 
 // Plan Perspective merge/filter semantics (shared across providers)
 export {

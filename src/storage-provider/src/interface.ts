@@ -18,6 +18,7 @@ import type {
   Correction,
   CorrectableKind,
   CorrectionAction,
+  MarkEntry,
   MediaMention,
 } from '@medicine-wheel/ontology-core';
 
@@ -473,6 +474,38 @@ export class CorrectionsUnavailableError extends Error {
   }
 }
 
+// ── Marks (jgwill/medicine-wheel#218) ──
+// What a person or an agent said about a place on the wheel. The entry and how
+// entries read as a thread live in ontology-core (`MarkEntry`, `foldMark`).
+// Every provider keeps the entries append-only, like corrections.
+
+export type MarkEntryRecord = MarkEntry;
+
+/** An entry as it is handed to the store, which numbers it. */
+export type NewMarkEntryRecord = Omit<MarkEntry, 'id'>;
+
+export interface MarkEntryFilters {
+  mark_id?: string;
+}
+
+/** Answering a mark that is not on this wheel. */
+export class MarkNotFoundError extends Error {
+  readonly code = 'MARK_NOT_FOUND';
+  constructor(readonly markId: string) {
+    super(`No mark ${markId} on this wheel`);
+    this.name = 'MarkNotFoundError';
+  }
+}
+
+/** A provider that cannot store marks says so, and why. */
+export class MarksUnavailableError extends Error {
+  readonly code = 'MARKS_UNAVAILABLE';
+  constructor(readonly provider: string, readonly reason: string) {
+    super(`The ${provider} provider cannot store marks: ${reason}`);
+    this.name = 'MarksUnavailableError';
+  }
+}
+
 // ── Provider Interface ──
 
 export interface StorageProvider {
@@ -585,6 +618,13 @@ export interface StorageProvider {
   appendCorrection?(record: NewCorrectionRecord): Promise<CorrectionRecord>;
   /** Oldest first. */
   listCorrections?(filters?: CorrectionFilters): Promise<CorrectionRecord[]>;
+
+  // Marks (jgwill/medicine-wheel#218). Append-only. Optional, as corrections
+  // are: `markStore()` answers for a provider without them with MarksUnavailableError.
+  /** Numbers the entry in its mark. */
+  appendMarkEntry?(record: NewMarkEntryRecord): Promise<MarkEntryRecord>;
+  /** As they were written, in no promised order: `foldMark` orders them. */
+  listMarkEntries?(filters?: MarkEntryFilters): Promise<MarkEntryRecord[]>;
 }
 
 export type ProviderType = 'jsonl' | 'neon' | 'redis' | 'auto';

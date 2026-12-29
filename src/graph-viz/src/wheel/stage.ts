@@ -209,11 +209,11 @@ export function stampMark(draft: WheelMarkDraft, author: WheelMarkAuthor, id: st
   return { id, ...draft, author, at, status: 'open' };
 }
 
-/** Add a reply. The other side's word answers an open mark, and one's own does not. */
+/** Add a reply. The other side's word answers a mark, one's own opens it again, and a resolved mark stays resolved. */
 export function replyToMark(mark: WheelMark, author: WheelMarkAuthor, text: string, at: string): WheelMark {
   return {
     ...mark,
-    status: mark.status === 'open' && author.role !== mark.author.role ? 'answered' : mark.status,
+    status: mark.status === 'resolved' ? 'resolved' : author.role !== mark.author.role ? 'answered' : 'open',
     replies: [...(mark.replies ?? []), { author, text, at }],
   };
 }
@@ -224,10 +224,39 @@ export function replyToMark(mark: WheelMark, author: WheelMarkAuthor, text: stri
  * area alone belongs to the level it was drawn on.
  */
 export function markSeat(scene: WheelScene, mark: Pick<WheelMark, 'elements' | 'region' | 'level'>): { x: number; y: number } | null {
+  // A direction or a kind is an arc, and the top of its box can lie in the
+  // next direction. Its pin stands in the middle of the arc.
+  const only = mark.elements?.length === 1 ? mark.elements[0] : undefined;
+  const sector = scene.sectors.find((s) => s.focus === only);
+  if (sector) return polar((scene.heartRadius + scene.radius) / 2, (sector.a0 + sector.a1) / 2);
+  const band = scene.districts.find((d) => d.focus === only)?.band;
+  if (band) return polar((band.r0 + band.r1) / 2, (band.a0 + band.a1) / 2);
   const elements = wheelElementsByFocus(scene, mark.elements ?? []);
   const box =
     unionBoxes(elements) ?? (mark.region && mark.level === levelName(scene.path) ? mark.region : null);
   return box ? { x: box.x + box.width / 2, y: box.y } : null;
+}
+
+export interface MarkPin<M> {
+  mark: M;
+  seat: { x: number; y: number };
+  /** Its number, from its place in the whole list, so it is the same on every level. */
+  n: number;
+  /** How many pins before it stand on the same seat. */
+  nth: number;
+}
+
+/** The pins of this level. Marks on one being share its seat, so each says how many stand there before it. */
+export function pinMarks<M extends Pick<WheelMark, 'elements' | 'region' | 'level' | 'status'>>(scene: WheelScene, marks: readonly M[]): MarkPin<M>[] {
+  const taken = new Map<string, number>();
+  return marks.flatMap((mark, i) => {
+    const seat = mark.status === 'resolved' ? null : markSeat(scene, mark);
+    if (!seat) return [];
+    const key = `${seat.x},${seat.y}`;
+    const nth = taken.get(key) ?? 0;
+    taken.set(key, nth + 1);
+    return [{ mark, seat, n: i + 1, nth }];
+  });
 }
 
 export function wheelElementsByFocus(scene: WheelScene, focuses: readonly string[]): WheelBox[] {
