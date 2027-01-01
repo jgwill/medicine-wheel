@@ -1,0 +1,306 @@
+{
+  "id": "mw-pde-3099faa3-5869-4a22-9b37-96f2e1d0a80a",
+  "timestamp": "2027-01-01T21:00:37.441Z",
+  "prompt": "Prepare the opening of the neighbourhood tool library. Write the welcome sign. Verify the wording of the welcome sign with the neighbours before it is printed. Install a shelf by the door. We should probably invite the school too, and somehow record which tools are lent.",
+  "result": {
+    "id": "mw-pde-3099faa3-5869-4a22-9b37-96f2e1d0a80a",
+    "timestamp": "2027-01-01T21:00:37.441Z",
+    "prompt": "Prepare the opening of the neighbourhood tool library. Write the welcome sign. Verify the wording of the welcome sign with the neighbours before it is printed. Install a shelf by the door. We should probably invite the school too, and somehow record which tools are lent.",
+    "primary": {
+      "action": "create",
+      "target": "welcome sign.",
+      "urgency": "session",
+      "confidence": 0.85
+    },
+    "secondary": [
+      {
+        "id": "mw-pde-07791e55-f05a-4b0b-bba1-fa352511d68d",
+        "action": "create",
+        "target": "welcome sign.",
+        "implicit": false,
+        "dependency": null,
+        "confidence": 0.85,
+        "direction": "north",
+        "obligations": [
+          {
+            "category": "future",
+            "obligations": [
+              "Execute with responsibility to future generations"
+            ]
+          }
+        ],
+        "wilsonAlignment": 0.5
+      },
+      {
+        "id": "mw-pde-e7868302-b307-4371-b9c3-8fd44988b1ab",
+        "action": "test",
+        "target": "wording of the welcome sign with the neighbours before it is printed.",
+        "implicit": false,
+        "dependency": "mw-pde-07791e55-f05a-4b0b-bba1-fa352511d68d",
+        "confidence": 0.85,
+        "direction": "west",
+        "obligations": [
+          {
+            "category": "human",
+            "obligations": [
+              "Reflect and validate with care"
+            ]
+          }
+        ],
+        "wilsonAlignment": 0.5
+      },
+      {
+        "id": "mw-pde-55e216a3-a253-438b-b600-e19089a2bed6",
+        "action": "add",
+        "target": "shelf by the door.",
+        "implicit": false,
+        "dependency": null,
+        "confidence": 0.85,
+        "direction": "north",
+        "obligations": [
+          {
+            "category": "future",
+            "obligations": [
+              "Execute with responsibility to future generations"
+            ]
+          }
+        ],
+        "wilsonAlignment": 0.5
+      },
+      {
+        "id": "mw-pde-fa7903ed-ad32-4778-b26f-2d9abe9d7a87",
+        "action": "investigate",
+        "target": "We should probably invite the school too, and somehow record which tools are lent.",
+        "implicit": true,
+        "dependency": null,
+        "confidence": 0.4,
+        "direction": "south",
+        "obligations": [
+          {
+            "category": "human",
+            "obligations": [
+              "Research with reciprocity"
+            ]
+          }
+        ],
+        "wilsonAlignment": 0.5
+      }
+    ],
+    "context": {
+      "filesNeeded": [],
+      "toolsRequired": [],
+      "assumptions": [
+        "We should probably invite the school too, and somehow record which tools are lent."
+      ]
+    },
+    "outputs": {
+      "artifacts": [
+        "welcome sign.",
+        "shelf by the door.",
+        "welcome sign."
+      ],
+      "updates": [],
+      "communications": []
+    },
+    "directions": {
+      "east": {
+        "name": "east",
+        "ojibwe": "Waabinong",
+        "season": "Spring",
+        "act": 1,
+        "insights": [
+          {
+            "text": "Prepare the opening of the neighbourhood tool library.",
+            "confidence": 0,
+            "implicit": true
+          },
+          {
+            "text": "We should probably invite the school too, and somehow record which tools are lent.",
+            "confidence": 0,
+            "implicit": true
+          }
+        ],
+        "obligations": [
+          {
+            "category": "spirit",
+            "obligations": [
+              "Clarify vision and intention"
+            ]
+          }
+        ],
+        "ceremonyRecommended": false
+      },
+      "south": {
+        "name": "south",
+        "ojibwe": "Zhaawanong",
+        "season": "Summer",
+        "act": 2,
+        "insights": [],
+        "obligations": [
+          {
+            "category": "human",
+            "obligations": [
+              "Research with reciprocity"
+            ]
+          }
+        ],
+        "ceremonyRecommended": true
+      },
+      "west": {
+        "name": "west",
+        "ojibwe": "Epangishmok",
+        "season": "Fall",
+        "act": 3,
+        "insights": [
+          {
+            "text": "Verify the wording of the welcome sign with the neighbours before it is printed.",
+            "confidence": 1,
+            "implicit": false
+          }
+        ],
+        "obligations": [
+          {
+            "category": "human",
+            "obligations": [
+              "Reflect and validate with care"
+            ]
+          }
+        ],
+        "ceremonyRecommended": false
+      },
+      "north": {
+        "name": "north",
+        "ojibwe": "Kiiwedinong",
+        "season": "Winter",
+        "act": 4,
+        "insights": [
+          {
+            "text": "Write the welcome sign.",
+            "confidence": 1,
+            "implicit": false
+          },
+          {
+            "text": "Install a shelf by the door.",
+            "confidence": 1,
+            "implicit": false
+          }
+        ],
+        "obligations": [
+          {
+            "category": "future",
+            "obligations": [
+              "Execute with responsibility to future generations"
+            ]
+          }
+        ],
+        "ceremonyRecommended": false
+      }
+    },
+    "actionStack": [
+      {
+        "id": "mw-pde-fa7903ed-ad32-4778-b26f-2d9abe9d7a87",
+        "text": "investigate We should probably invite the school too, and somehow record which tools are lent.",
+        "direction": "south",
+        "dependency": null,
+        "completed": false,
+        "confidence": 0.4,
+        "implicit": true
+      },
+      {
+        "id": "mw-pde-e7868302-b307-4371-b9c3-8fd44988b1ab",
+        "text": "test wording of the welcome sign with the neighbours before it is printed.",
+        "direction": "west",
+        "dependency": "mw-pde-07791e55-f05a-4b0b-bba1-fa352511d68d",
+        "completed": false,
+        "confidence": 0.85,
+        "implicit": false
+      },
+      {
+        "id": "mw-pde-07791e55-f05a-4b0b-bba1-fa352511d68d",
+        "text": "create welcome sign.",
+        "direction": "north",
+        "dependency": null,
+        "completed": false,
+        "confidence": 0.85,
+        "implicit": false
+      },
+      {
+        "id": "mw-pde-55e216a3-a253-438b-b600-e19089a2bed6",
+        "text": "add shelf by the door.",
+        "direction": "north",
+        "dependency": null,
+        "completed": false,
+        "confidence": 0.85,
+        "implicit": false
+      }
+    ],
+    "ambiguities": [
+      {
+        "text": "Direction Zhaawanong (south) is neglected",
+        "suggestion": "The prompt lacks research context. Consider addressing what is missing from this perspective."
+      },
+      {
+        "text": "\"somehow\" — method left unspecified",
+        "suggestion": "Specify the approach or method to use."
+      },
+      {
+        "text": "Hedging language detected (\"probably\", \"maybe\", \"perhaps\")",
+        "suggestion": "Confirm or deny the hedged assumptions before proceeding."
+      }
+    ],
+    "balance": 0.3999999999999999,
+    "leadDirection": "east",
+    "neglectedDirections": [
+      "south"
+    ],
+    "ceremonyGuidance": null,
+    "ceremonyRequired": false,
+    "wilsonAlignment": 0.5,
+    "narrativeBeats": [
+      {
+        "id": "mw-pde-3099faa3-5869-4a22-9b37-96f2e1d0a80a-beat-0",
+        "direction": "south",
+        "title": "investigate We should probably invite the school too, and somehow record which tools are lent.",
+        "description": "Implicit: investigate We should probably invite the school too, and somehow record which tools are lent.",
+        "ceremonies": [],
+        "learnings": [],
+        "timestamp": "2027-01-01T21:00:37.456Z",
+        "act": 2,
+        "relations_honored": []
+      },
+      {
+        "id": "mw-pde-3099faa3-5869-4a22-9b37-96f2e1d0a80a-beat-1",
+        "direction": "west",
+        "title": "test wording of the welcome sign with the neighbours before it is printed.",
+        "description": "test wording of the welcome sign with the neighbours before it is printed.",
+        "ceremonies": [],
+        "learnings": [],
+        "timestamp": "2027-01-01T21:00:37.456Z",
+        "act": 3,
+        "relations_honored": []
+      },
+      {
+        "id": "mw-pde-3099faa3-5869-4a22-9b37-96f2e1d0a80a-beat-2",
+        "direction": "north",
+        "title": "create welcome sign.",
+        "description": "create welcome sign.",
+        "ceremonies": [],
+        "learnings": [],
+        "timestamp": "2027-01-01T21:00:37.456Z",
+        "act": 4,
+        "relations_honored": []
+      },
+      {
+        "id": "mw-pde-3099faa3-5869-4a22-9b37-96f2e1d0a80a-beat-3",
+        "direction": "north",
+        "title": "add shelf by the door.",
+        "description": "add shelf by the door.",
+        "ceremonies": [],
+        "learnings": [],
+        "timestamp": "2027-01-01T21:00:37.456Z",
+        "act": 4,
+        "relations_honored": []
+      }
+    ]
+  }
+}

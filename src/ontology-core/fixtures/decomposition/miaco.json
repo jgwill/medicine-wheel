@@ -1,0 +1,413 @@
+{
+  "id": "c3a7d2f4-8e19-4b6c-a2d5-7f10be94d6e2",
+  "timestamp": "2027-01-01T21:00:36.871Z",
+  "engine": "claude",
+  "model": "claude-opus-5-6",
+  "prompt": "Prepare the opening of the neighbourhood tool library. Write the welcome sign. Verify the wording of the welcome sign with the neighbours before it is printed. Install a shelf by the door. We should probably invite the school too, and somehow record which tools are lent.",
+  "result": {
+    "primary": {
+      "action": "prepare",
+      "target": "the opening of the neighbourhood tool library",
+      "urgency": "session",
+      "confidence": 0.92,
+      "source": {
+        "quote": "Prepare the opening of the neighbourhood tool library",
+        "verified": true,
+        "start": 0,
+        "end": 53,
+        "byte_start": 0,
+        "byte_end": 53,
+        "line": 1
+      }
+    },
+    "secondary": [
+      {
+        "action": "write",
+        "target": "the welcome sign",
+        "implicit": false,
+        "dependency": null,
+        "confidence": 0.95,
+        "source": {
+          "quote": "Write the welcome sign",
+          "verified": true,
+          "start": 55,
+          "end": 77,
+          "byte_start": 55,
+          "byte_end": 77,
+          "line": 1
+        }
+      },
+      {
+        "action": "verify",
+        "target": "the wording of the sign with the neighbours",
+        "implicit": false,
+        "dependency": "the welcome sign is written",
+        "confidence": 0.9,
+        "source": {
+          "quote": "Verify the wording of the welcome sign with the neighbours before it is printed",
+          "verified": true,
+          "start": 79,
+          "end": 158,
+          "byte_start": 79,
+          "byte_end": 158,
+          "line": 1
+        }
+      },
+      {
+        "action": "invite",
+        "target": "the school",
+        "implicit": true,
+        "dependency": null,
+        "confidence": 0.55,
+        "source": {
+          "quote": "We should probably invite the school too",
+          "verified": true,
+          "start": 189,
+          "end": 229,
+          "byte_start": 189,
+          "byte_end": 229,
+          "line": 1
+        }
+      },
+      {
+        "action": "buy",
+        "target": "a cabinet for the tools",
+        "implicit": true,
+        "dependency": null,
+        "confidence": 0.4,
+        "refuted": true
+      }
+    ],
+    "context": {
+      "files_needed": [
+        "signs/welcome.md"
+      ],
+      "tools_required": [
+        "a printer"
+      ],
+      "assumptions": [
+        "The neighbours can read the sign before it is printed",
+        "\"somehow\" record which tools are lent: A notebook is already on the shelf for this. (settled from notes/shelf.md:4)"
+      ]
+    },
+    "outputs": {
+      "artifacts": [
+        "signs/welcome.md"
+      ],
+      "updates": [],
+      "communications": [
+        "an invitation to the school"
+      ]
+    },
+    "directions": {
+      "east": [
+        {
+          "text": "Neighbours find the tools and know how to borrow them",
+          "confidence": 0.8,
+          "implicit": true
+        }
+      ],
+      "south": [
+        {
+          "text": "How tools are lent and returned elsewhere",
+          "confidence": 0.5,
+          "implicit": true
+        }
+      ],
+      "west": [
+        {
+          "text": "The neighbours read the sign before it is printed",
+          "confidence": 0.9,
+          "implicit": false
+        }
+      ],
+      "north": [
+        {
+          "text": "Write the sign",
+          "confidence": 0.95,
+          "implicit": false
+        },
+        {
+          "text": "Invite the school",
+          "confidence": 0.55,
+          "implicit": true
+        }
+      ]
+    },
+    "actionStack": [
+      {
+        "text": "Write the welcome sign",
+        "direction": "north",
+        "dependency": null,
+        "completed": true,
+        "source": {
+          "quote": "Write the welcome sign",
+          "verified": true,
+          "start": 55,
+          "end": 77,
+          "byte_start": 55,
+          "byte_end": 77,
+          "line": 1
+        },
+        "evidence": [
+          "signs/welcome.md:1"
+        ]
+      },
+      {
+        "text": "Read the sign with the neighbours",
+        "direction": "west",
+        "dependency": "Write the welcome sign",
+        "completed": false,
+        "source": {
+          "quote": "Verify the wording of the welcome sign with the neighbours",
+          "verified": true,
+          "start": 79,
+          "end": 137,
+          "byte_start": 79,
+          "byte_end": 137,
+          "line": 1
+        }
+      },
+      {
+        "text": "Choose how lent tools are recorded",
+        "direction": "south",
+        "dependency": null,
+        "completed": false,
+        "source": {
+          "quote": "record which tools are lent",
+          "verified": true,
+          "start": 243,
+          "end": 270,
+          "byte_start": 243,
+          "byte_end": 270,
+          "line": 1
+        }
+      },
+      {
+        "text": "Print the sign",
+        "direction": "north",
+        "dependency": "The neighbours agree with the wording",
+        "completed": false,
+        "source": {
+          "quote": "before it is printed",
+          "verified": true,
+          "start": 138,
+          "end": 158,
+          "byte_start": 138,
+          "byte_end": 158,
+          "line": 1
+        }
+      },
+      {
+        "text": "Install a shelf by the door",
+        "direction": "north",
+        "dependency": null,
+        "completed": false,
+        "source": {
+          "quote": "Install a shelf by the door",
+          "verified": true,
+          "start": 160,
+          "end": 187,
+          "byte_start": 160,
+          "byte_end": 187,
+          "line": 1
+        }
+      }
+    ],
+    "ambiguities": [
+      {
+        "text": "which school",
+        "suggestion": "Name the school to invite",
+        "owner": "author",
+        "question": "Which school do you want to invite?"
+      }
+    ]
+  },
+  "options": {
+    "extractImplicit": true,
+    "mapDependencies": true
+  },
+  "folder_name": "2701011600--c3a7d2f4-8e19-4b6c-a2d5-7f10be94d6e2",
+  "pde_dir": "/home/example/tool-library/.pde/2701011600--5b0f6c1e-2a6d-4f0e-9a51-0c6b7f1f0a11/2701011600--c3a7d2f4-8e19-4b6c-a2d5-7f10be94d6e2",
+  "parent_pde_id": "5b0f6c1e-2a6d-4f0e-9a51-0c6b7f1f0a11",
+  "child_kind": "refinement",
+  "source_spans": {
+    "items": 10,
+    "cited": 9,
+    "verified": 9,
+    "unverified": 0,
+    "uncited": 1
+  },
+  "settlement": {
+    "runs": [
+      "settlements/270102100000.json"
+    ],
+    "settled_at": "2027-01-02T10:00:00.000Z",
+    "counts": {
+      "settled": 2,
+      "author": 1,
+      "open": 4
+    },
+    "items": [
+      {
+        "ref": "ambiguities[0]",
+        "section": "ambiguity",
+        "text": "\"somehow\" record which tools are lent (suggested: Say whether a notebook is enough)",
+        "status": "settled",
+        "answer": "A notebook is already on the shelf for this.",
+        "evidence": [
+          "notes/shelf.md:4"
+        ]
+      },
+      {
+        "ref": "ambiguities[1]",
+        "section": "ambiguity",
+        "text": "which school (suggested: Name the school to invite)",
+        "status": "author",
+        "question": "Which school do you want to invite?",
+        "evidence": []
+      },
+      {
+        "ref": "actionStack[0]",
+        "section": "action",
+        "text": "Write the welcome sign",
+        "status": "settled",
+        "answer": "The sign is written.",
+        "evidence": [
+          "signs/welcome.md:1"
+        ]
+      },
+      {
+        "ref": "actionStack[1]",
+        "section": "action",
+        "text": "Read the sign with the neighbours",
+        "status": "open",
+        "evidence": []
+      },
+      {
+        "ref": "actionStack[2]",
+        "section": "action",
+        "text": "Choose how lent tools are recorded",
+        "status": "open",
+        "evidence": []
+      },
+      {
+        "ref": "actionStack[3]",
+        "section": "action",
+        "text": "Print the sign",
+        "status": "open",
+        "evidence": []
+      },
+      {
+        "ref": "actionStack[4]",
+        "section": "action",
+        "text": "Install a shelf by the door",
+        "status": "open",
+        "evidence": []
+      }
+    ]
+  },
+  "memory": {
+    "resolution": "memory-resolution.json",
+    "resolution_generated_at": "2027-01-02T10:30:00.000Z",
+    "applied_at": "2027-01-02T10:31:00.000Z",
+    "scope": {
+      "subject_id": [
+        "pde:5b0f6c1e-2a6d-4f0e-9a51-0c6b7f1f0a11"
+      ]
+    },
+    "counts": {
+      "settled": 1,
+      "to_confirm": 0,
+      "open": 9
+    },
+    "premise_changes": [
+      {
+        "ref": "secondary[3]",
+        "section": "implicit",
+        "was": "buy — a cabinet for the tools",
+        "now": "The cabinet is already there.",
+        "evidence": [
+          "example:turn:1"
+        ]
+      }
+    ],
+    "items": [
+      {
+        "ref": "ambiguities[0]",
+        "section": "ambiguity",
+        "text": "which school (suggested: Name the school to invite)",
+        "sources": [],
+        "status": "open"
+      },
+      {
+        "ref": "actionStack[1]",
+        "section": "action",
+        "text": "Read the sign with the neighbours",
+        "sources": [],
+        "status": "open"
+      },
+      {
+        "ref": "actionStack[2]",
+        "section": "action",
+        "text": "Choose how lent tools are recorded",
+        "sources": [],
+        "status": "open"
+      },
+      {
+        "ref": "actionStack[3]",
+        "section": "action",
+        "text": "Print the sign",
+        "sources": [],
+        "status": "open"
+      },
+      {
+        "ref": "actionStack[4]",
+        "section": "action",
+        "text": "Install a shelf by the door",
+        "sources": [],
+        "status": "open"
+      },
+      {
+        "ref": "outputs.artifacts[0]",
+        "section": "output",
+        "text": "signs/welcome.md",
+        "sources": [],
+        "status": "open"
+      },
+      {
+        "ref": "context.assumptions[0]",
+        "section": "assumption",
+        "text": "The neighbours can read the sign before it is printed",
+        "sources": [],
+        "status": "open"
+      },
+      {
+        "ref": "context.assumptions[1]",
+        "section": "assumption",
+        "text": "\"somehow\" record which tools are lent: A notebook is already on the shelf for this. (settled from notes/shelf.md:4)",
+        "sources": [],
+        "status": "open"
+      },
+      {
+        "ref": "secondary[2]",
+        "section": "implicit",
+        "text": "invite — the school",
+        "sources": [],
+        "status": "open"
+      },
+      {
+        "ref": "secondary[3]",
+        "section": "implicit",
+        "text": "buy — a cabinet for the tools",
+        "answer": "A cabinet was already given by a neighbour.",
+        "sources": [
+          "example:turn:1"
+        ],
+        "status": "settled",
+        "verdict": "contradicted",
+        "correction": "The cabinet is already there."
+      }
+    ]
+  }
+}
