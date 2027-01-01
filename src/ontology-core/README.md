@@ -239,8 +239,10 @@ const { record, lost, changed, filled } = siteToMiaco(saved);
 
 A translation names what it leaves behind, what it changes and what it has to fill.
 What is not read is reported, so nothing is dropped silently. This entry is not
-exported from the package root. Specification: `rispecs/decomposition-forms.spec.md`
-(jgwill/medicine-wheel#221). Examples: `fixtures/decomposition/`.
+exported from the package root. To start:
+[Five Forms of a Decomposition](../../docs/codedocs/guides/five-forms-of-a-decomposition.md).
+Specification: `rispecs/decomposition-forms.spec.md` (jgwill/medicine-wheel#221).
+Examples: `fixtures/decomposition/`.
 
 ### Design systems and drawings
 

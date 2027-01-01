@@ -152,6 +152,7 @@ These are left open on purpose. Each would change a form, and a form belongs to 
 
 ## Related
 
+- `docs/codedocs/guides/five-forms-of-a-decomposition.md`: the short page to start from, with what to do when this continues
 - `rispecs/prompt-decomposition.spec.md`: the wheel's own decomposition
 - `rispecs/ontology-core.spec.md` § Core Directions: the five descriptions of the directions (jgwill/medicine-wheel#113, jgwill/medicine-wheel#125)
 - `@medicine-wheel/ontology-core/stc-contract`: the chart contract, the first form held this way (jgwill/medicine-wheel#199)

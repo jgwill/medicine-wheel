@@ -85,7 +85,9 @@ const { record, lost, changed, filled } = miacoToWheel(saved);
 ```
 
 What another form does not say about obligations, ceremony and story is left empty, and named
-in `filled`. Specification: `rispecs/decomposition-forms.spec.md` (jgwill/medicine-wheel#221).
+in `filled`. To start:
+[Five Forms of a Decomposition](../../docs/codedocs/guides/five-forms-of-a-decomposition.md).
+Specification: `rispecs/decomposition-forms.spec.md` (jgwill/medicine-wheel#221).
 
 ## API
 
