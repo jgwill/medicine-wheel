@@ -19,6 +19,7 @@ This folder contains RISE framework specifications for Medicine Wheel packages, 
 | `relational-query.spec.md` | relational-query | Query, traversal, audit, Cypher |
 | `prompt-decomposition.spec.md` | prompt-decomposition | Intent extraction, Four Directions PDE |
 | `decomposition-strategies.spec.md` | prompt-decomposition capability | Depth-on-demand strategies over the deterministic foundation |
+| `decomposition-forms.spec.md` | ontology-core + prompt-decomposition | Draft: the form of each of our five prototypes of decomposition as it was made, and the twenty translations between them with what each loses (jgwill/medicine-wheel#221) |
 | `ui-components.spec.md` | ui-components | React components |
 | `delayed-resolution.spec.md` (+ `.kin.md`) | mcp + ontology-core + app | A step records a chosen delay of its resolution, the session to rehydrate with its LLMOps `trace` and `rehydrate_with`, and the follow-up prompt composed when it was chosen (0.26.0); chart read-back, step due dates, coaia-narrative chart parity, the 21 structural tension tools at 4.26.0, `mw chart` output (F1 fixed) (Episode 297) |
 | `chart-stewardship.spec.md` (+ `.kin.md`) | ontology-core + app + mcp | A chart names its steward, its co-stewards, its one live Mission and the Missions that ended; the route and the tools `set_chart_steward`, `begin_mission` and `end_mission` apply one rule, and a second live Mission is answered 409 (0.34.0, jgwill/medicine-wheel#206) |

@@ -1,0 +1,30 @@
+{
+  "schema_version": 10,
+  "root_pde_id": "5b0f6c1e-2a6d-4f0e-9a51-0c6b7f1f0a11",
+  "parent_pde_id": "5b0f6c1e-2a6d-4f0e-9a51-0c6b7f1f0a11",
+  "child_kind": "refinement",
+  "provenance": {
+    "kind": "refinement"
+  },
+  "origin": {
+    "user": "example",
+    "host": "example-host",
+    "platform": "linux",
+    "miaco_version": "0.23.0",
+    "invoked_by": {
+      "kind": "agent",
+      "evidence": [
+        "example"
+      ]
+    },
+    "git": {
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "branch": "main",
+      "dirty": false
+    }
+  },
+  "engine": "claude",
+  "model": "claude-opus-5-6",
+  "created_at": "2027-01-01T21:00:36.872Z",
+  "updated_at": "2027-01-01T21:00:36.872Z"
+}

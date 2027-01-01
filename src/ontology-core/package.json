@@ -60,7 +60,14 @@
       "require": "./dist/stc-contract.js",
       "default": "./dist/stc-contract.js"
     },
-    "./fixtures/stc/*": "./fixtures/stc/*"
+    "./fixtures/stc/*": "./fixtures/stc/*",
+    "./decomposition-forms": {
+      "import": "./dist/decomposition-forms.js",
+      "types": "./dist/decomposition-forms.d.ts",
+      "require": "./dist/decomposition-forms.js",
+      "default": "./dist/decomposition-forms.js"
+    },
+    "./fixtures/decomposition/*": "./fixtures/decomposition/*"
   },
   "sideEffects": false,
   "files": [

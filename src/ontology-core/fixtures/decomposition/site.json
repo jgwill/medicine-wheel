@@ -1,0 +1,151 @@
+{
+  "meta": {
+    "namespace": "270102090000--b4a452fa-1978-4932-8ade-15795e95785d",
+    "title": "The opening, with the neighbours",
+    "createdAt": "2027-01-02T09:00:00.000Z",
+    "updatedAt": "2027-01-02T10:15:00.000Z",
+    "promptSnippet": "Prepare the opening of the neighbourhood tool library. Write the welcome sign. Verify the wording of...",
+    "primaryAction": "prepare",
+    "primaryTarget": "the opening of the neighbourhood tool library",
+    "completedActions": 1,
+    "totalActions": 5
+  },
+  "prompt": "Prepare the opening of the neighbourhood tool library. Write the welcome sign. Verify the wording of the welcome sign with the neighbours before it is printed. Install a shelf by the door. We should probably invite the school too, and somehow record which tools are lent.",
+  "result": {
+    "primary": {
+      "action": "prepare",
+      "target": "the opening of the neighbourhood tool library",
+      "urgency": "session",
+      "confidence": 0.92
+    },
+    "secondary": [
+      {
+        "action": "write",
+        "target": "the welcome sign",
+        "implicit": false,
+        "dependency": null,
+        "confidence": 0.95
+      },
+      {
+        "action": "verify",
+        "target": "the wording of the sign with the neighbours",
+        "implicit": false,
+        "dependency": "the welcome sign is written",
+        "confidence": 0.9
+      },
+      {
+        "action": "invite",
+        "target": "the school",
+        "implicit": true,
+        "dependency": null,
+        "confidence": 0.55
+      },
+      {
+        "action": "buy",
+        "target": "a cabinet for the tools",
+        "implicit": true,
+        "dependency": null,
+        "confidence": 0.4
+      }
+    ],
+    "context": {
+      "files_needed": [
+        "signs/welcome.md"
+      ],
+      "tools_required": [
+        "a printer"
+      ],
+      "assumptions": [
+        "The neighbours can read the sign before it is printed"
+      ]
+    },
+    "outputs": {
+      "artifacts": [
+        "signs/welcome.md"
+      ],
+      "updates": [],
+      "communications": [
+        "an invitation to the school"
+      ]
+    },
+    "directions": {
+      "east": [
+        {
+          "text": "Neighbours find the tools and know how to borrow them",
+          "confidence": 0.8,
+          "implicit": true
+        }
+      ],
+      "south": [
+        {
+          "text": "How tools are lent and returned elsewhere",
+          "confidence": 0.5,
+          "implicit": true
+        }
+      ],
+      "west": [
+        {
+          "text": "The neighbours read the sign before it is printed",
+          "confidence": 0.9,
+          "implicit": false
+        }
+      ],
+      "north": [
+        {
+          "text": "Write the sign",
+          "confidence": 0.95,
+          "implicit": false
+        },
+        {
+          "text": "Invite the school",
+          "confidence": 0.55,
+          "implicit": true
+        }
+      ]
+    },
+    "actionStack": [
+      {
+        "text": "Write the welcome sign",
+        "direction": "north",
+        "dependency": null
+      },
+      {
+        "text": "Read the sign with the neighbours",
+        "direction": "west",
+        "dependency": "Write the welcome sign"
+      },
+      {
+        "text": "Choose how lent tools are recorded",
+        "direction": "south",
+        "dependency": null
+      },
+      {
+        "text": "Print the sign",
+        "direction": "north",
+        "dependency": "The neighbours agree with the wording"
+      },
+      {
+        "text": "Install a shelf by the door",
+        "direction": "north",
+        "dependency": null
+      }
+    ],
+    "ambiguities": [
+      {
+        "text": "\"somehow\" record which tools are lent",
+        "suggestion": "Say whether a notebook is enough"
+      },
+      {
+        "text": "which school",
+        "suggestion": "Name the school to invite"
+      }
+    ],
+    "completedActions": [
+      0
+    ]
+  },
+  "completedActions": [
+    0
+  ],
+  "markdown": "# Prompt Decomposition\n\n## Four Directions\n\n### 🌅 EAST — Vision\n\n- Neighbours find the tools and know how to borrow them _(implicit)_ — 80%\n\n### 🔥 SOUTH — Analysis\n\n- How tools are lent and returned elsewhere _(implicit)_ — 50%\n\n### 🌊 WEST — Validation\n\n- The neighbours read the sign before it is printed — 90%\n\n### ❄️ NORTH — Action\n\n- Write the sign — 95%\n- Invite the school _(implicit)_ — 55%\n\n## Primary Intent\n\n**Action:** prepare\n**Target:** the opening of the neighbourhood tool library\n**Urgency:** session\n**Confidence:** 92%\n\n## Secondary Intents\n\n1. **write** - the welcome sign — 95%\n2. **verify** - the wording of the sign with the neighbours _(depends on: the welcome sign is written)_ — 90%\n3. **invite** - the school _(implicit)_ — 55%\n4. **buy** - a cabinet for the tools _(implicit)_ — 40%\n\n## Context Requirements\n\n### Files Needed\n\n- `signs/welcome.md`\n\n### Tools Required\n\n- a printer\n\n### Assumptions\n\n- The neighbours can read the sign before it is printed\n\n## Expected Outputs\n\n### Artifacts to Create\n\n- signs/welcome.md\n\n### Communications\n\n- an invitation to the school\n\n## Action Stack\n\n- [x] Write the welcome sign\n- [ ] Read the sign with the neighbours (depends on: Write the welcome sign)\n- [ ] Choose how lent tools are recorded\n- [ ] Print the sign (depends on: The neighbours agree with the wording)\n- [ ] Install a shelf by the door\n\n## Ambiguity Flags\n\n- **\"somehow\" record which tools are lent**\n  _Suggestion: Say whether a notebook is enough_\n- **which school**\n  _Suggestion: Name the school to invite_\n\n"
+}

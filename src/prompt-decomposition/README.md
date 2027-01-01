@@ -72,6 +72,21 @@ const loaded = loadDecomposition('.', result.id);
 const all = listDecompositions('.');
 ```
 
+### This form beside the others
+
+`@medicine-wheel/prompt-decomposition/forms` holds this package's form as a schema, and the
+translations between it and the forms of the site, the factory, the episode and `mia-co`
+(`@medicine-wheel/ontology-core/decomposition-forms`).
+
+```typescript
+import { WheelDecompositionSchema, miacoToWheel } from '@medicine-wheel/prompt-decomposition/forms';
+
+const { record, lost, changed, filled } = miacoToWheel(saved);
+```
+
+What another form does not say about obligations, ceremony and story is left empty, and named
+in `filled`. Specification: `rispecs/decomposition-forms.spec.md` (jgwill/medicine-wheel#221).
+
 ## API
 
 ### `MedicineWheelDecomposer`
@@ -92,6 +107,7 @@ const all = listDecompositions('.');
 ## Dependencies
 
 - `@medicine-wheel/ontology-core`
+- `zod`, for the schema in `/forms`
 
 ## License
 

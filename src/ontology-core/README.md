@@ -224,6 +224,24 @@ and `fixtures/stc/missions.jsonl` (a parent chart and two children carried toget
 with a steward, a co-steward, a live Mission and ended ones),
 importable as `@medicine-wheel/ontology-core/fixtures/stc/<file>`.
 
+### The forms of a decomposition (`@medicine-wheel/ontology-core/decomposition-forms`)
+
+The form of each of our prototypes of decomposition, as it was made: the site
+(Etuaptmumk), the factory (`@miadi/pde-core`), the episode (a `.pde/` folder) and
+`mia-co`. None is the default. The wheel's own form stays in
+`@medicine-wheel/prompt-decomposition`, and `DECOMPOSITION_FORMS.wheel` says where.
+
+```typescript
+import { DECOMPOSITION_FORMS, TRANSLATION_LOSSES, siteToMiaco } from '@medicine-wheel/ontology-core/decomposition-forms';
+
+const { record, lost, changed, filled } = siteToMiaco(saved);
+```
+
+A translation names what it leaves behind, what it changes and what it has to fill.
+What is not read is reported, so nothing is dropped silently. This entry is not
+exported from the package root. Specification: `rispecs/decomposition-forms.spec.md`
+(jgwill/medicine-wheel#221). Examples: `fixtures/decomposition/`.
+
 ### Design systems and drawings
 
 `DESIGN_ENTITY_BINDING` places both `system` and `diagram` on `knowledge`
