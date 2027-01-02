@@ -156,5 +156,10 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/jgwill/medicine-wheel.git"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "^8.5.23"
+    }
   }
 }
