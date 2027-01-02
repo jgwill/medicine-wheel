@@ -17,7 +17,7 @@ const NodePatchSchema = z
     type: NodeTypeSchema.optional(),
     description: z.string().optional(),
     direction: DirectionNameSchema.nullable().optional(),
-    metadata: z.record(z.unknown()).optional(),
+    metadata: z.record(z.string(), z.unknown()).optional(),
   })
   .strict()
   .refine((patch) => Object.keys(patch).length > 0, {

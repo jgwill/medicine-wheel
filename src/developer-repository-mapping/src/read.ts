@@ -33,7 +33,7 @@ export async function readMapping(read: MappingReader, label?: string): Promise<
   if (!manifest.value) return { issues: manifest.issues };
 
   const issues: MappingIssue[] = [];
-  const rows = async <T>(file: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>): Promise<T[]> => {
+  const rows = async <T>(file: string, schema: z.ZodType<T, unknown>): Promise<T[]> => {
     const parsed = parseJsonl(await read(file) ?? '', schema, where(file));
     issues.push(...parsed.issues);
     return parsed.rows;

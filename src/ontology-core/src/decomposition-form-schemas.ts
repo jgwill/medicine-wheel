@@ -283,7 +283,7 @@ export const MiacoTreeMetaSchema = open({
   parent_pde_dir: z.string().optional(),
   child_kind: z.enum(MIACO_CHILD_KINDS).optional(),
   children: z.array(open({ uuid: z.string(), kind: z.enum(MIACO_CHILD_KINDS), created_at: z.string() })).optional(),
-  provenance: z.record(z.unknown()).optional(),
+  provenance: z.record(z.string(), z.unknown()).optional(),
   /** The account and the machine, and whether a person or an agent ran the command. It does not say who asked. */
   origin: open({
     user: z.string(),

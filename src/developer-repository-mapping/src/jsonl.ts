@@ -20,7 +20,7 @@ function describe(issue: z.ZodIssue): string {
   return issue.path.length ? `${issue.path.join('.')}: ${issue.message}` : issue.message;
 }
 
-export function parseJsonl<T>(text: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>, file?: string): ParsedRows<T> {
+export function parseJsonl<T>(text: string, schema: z.ZodType<T, unknown>, file?: string): ParsedRows<T> {
   const rows: T[] = [];
   const issues: MappingIssue[] = [];
   const lines = withoutBom(text).split(/\r?\n/);
@@ -50,7 +50,7 @@ export function parseJsonl<T>(text: string, schema: z.ZodType<T, z.ZodTypeDef, u
 /** Parse one JSON document (a manifest). */
 export function parseJsonDocument<T>(
   text: string,
-  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+  schema: z.ZodType<T, unknown>,
   file?: string,
 ): { value?: T; issues: MappingIssue[] } {
   let value: unknown;

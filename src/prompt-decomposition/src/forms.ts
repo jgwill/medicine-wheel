@@ -108,7 +108,7 @@ const sameAsTheTypes: Same<Known<z.infer<typeof record>>, Known<StoredDecomposit
 void sameAsTheTypes;
 
 /** A record as this package saves it in `.pde/<id>.json`. */
-export const WheelDecompositionSchema: z.ZodType<WheelDecomposition, z.ZodTypeDef, unknown> = record;
+export const WheelDecompositionSchema: z.ZodType<WheelDecomposition, unknown> = record;
 
 // ── What each translation can lose ──────────────────────────────────────────
 

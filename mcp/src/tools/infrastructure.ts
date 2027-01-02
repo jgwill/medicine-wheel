@@ -148,11 +148,11 @@ function registered(
 }
 
 /** Uniform failure shape — a rejected parse names the fields, never just "invalid". */
-function invalid(kind: string, error: { issues: { path: (string | number)[]; message: string }[] }) {
+function invalid(kind: string, error: { issues: { path: PropertyKey[]; message: string }[] }) {
   return {
     status: "error",
     message: `${kind} facet failed validation — nothing was written`,
-    issues: error.issues.map((i) => ({ field: i.path.join("."), problem: i.message })),
+    issues: error.issues.map((i) => ({ field: i.path.map(String).join("."), problem: i.message })),
     teaching:
       "A legible-but-stale model lies with a straight face. The parse is where that gets caught.",
   };

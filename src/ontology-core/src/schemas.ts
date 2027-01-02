@@ -103,7 +103,7 @@ export const RelationalNodeSchema = z.object({
   name: z.string(),
   type: NodeTypeSchema,
   direction: DirectionNameSchema.optional(),
-  metadata: z.record(z.unknown()),
+  metadata: z.record(z.string(), z.unknown()),
   created_at: z.string(),
   updated_at: z.string(),
 });
@@ -194,7 +194,7 @@ export const RelationSchema = z.object({
   ocap: OcapFlagsSchema,
   accountability: AccountabilityTrackingSchema,
   context: RelationContextSchema.optional(),
-  metadata: z.record(z.unknown()),
+  metadata: z.record(z.string(), z.unknown()),
   created_at: z.string(),
   updated_at: z.string(),
 });

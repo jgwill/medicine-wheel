@@ -28,8 +28,8 @@ const ContextSchema = RelationContextSchema.strict();
  */
 const EdgeCreateSchema = z
   .object({
-    from_id: z.string({ required_error: "from_id is required" }).trim().min(1),
-    to_id: z.string({ required_error: "to_id is required" }).trim().min(1),
+    from_id: z.string({ error: (issue) => (issue.input === undefined ? "from_id is required" : undefined) }).trim().min(1),
+    to_id: z.string({ error: (issue) => (issue.input === undefined ? "to_id is required" : undefined) }).trim().min(1),
     relationship_type: z.string().trim().min(1, "cannot be empty").optional(),
     kinship_type: KinshipEdgeNameSchema.optional(),
     strength: z.number().min(0).max(1).optional(),
