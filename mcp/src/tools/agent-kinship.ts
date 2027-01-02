@@ -64,7 +64,7 @@ async function server(method: "GET" | "POST", path: string, body?: unknown): Pro
 }
 
 const refused = (message: string, issues: string[]) => ({ status: "error", message, issues });
-const zodIssues = (error: { issues: { path: (string | number)[]; message: string }[] }) =>
+const zodIssues = (error: { issues: { path: PropertyKey[]; message: string }[] }) =>
   error.issues.map((issue) => `${issue.path.join(".") || "arguments"}: ${issue.message}`);
 
 async function namedNodes(ids: readonly string[]): Promise<Map<string, RelationalNode>> {

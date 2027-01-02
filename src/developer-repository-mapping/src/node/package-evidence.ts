@@ -14,9 +14,9 @@ import { originRepository } from './git';
 const exec = promisify(execFile);
 
 const dependencyFields = {
-  dependencies: z.record(z.string()).optional(),
-  peerDependencies: z.record(z.string()).optional(),
-  optionalDependencies: z.record(z.string()).optional(),
+  dependencies: z.record(z.string(), z.string()).optional(),
+  peerDependencies: z.record(z.string(), z.string()).optional(),
+  optionalDependencies: z.record(z.string(), z.string()).optional(),
 };
 const manifestSchema = z.object({
   name: z.string().min(1),
@@ -32,7 +32,7 @@ const lockEntrySchema = z.object({
 });
 const npmLockSchema = z.object({
   lockfileVersion: z.union([z.literal(2), z.literal(3)]),
-  packages: z.record(lockEntrySchema),
+  packages: z.record(z.string(), lockEntrySchema),
 });
 
 type LockEntry = z.infer<typeof lockEntrySchema>;

@@ -20,7 +20,7 @@ export const PackageReadingSchema = z
     path: z.string().min(1),
     commit: z.string().min(1),
     /** runtime dependencies as declared (dependencies, peer, optional): name → range */
-    dependsOn: z.record(z.string()),
+    dependsOn: z.record(z.string(), z.string()),
     /** the commands this package ships */
     bins: z.array(z.string().min(1)).optional(),
     /** never published: read for what consumes what, not listed as a capability */

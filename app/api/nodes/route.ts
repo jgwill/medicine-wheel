@@ -8,7 +8,7 @@ import { recordEvent } from "@/lib/event-log";
 
 const NodeCreateSchema = z.object({
   id: z.string().trim().min(1).optional(),
-  name: z.string({ required_error: "name is required" }).trim().min(1, "cannot be empty"),
+  name: z.string({ error: (issue) => (issue.input === undefined ? "name is required" : undefined) }).trim().min(1, "cannot be empty"),
   type: NodeTypeSchema,
   description: z.string().optional(),
   // Forms send "" when no direction is chosen — treat that as "no direction".
@@ -16,7 +16,7 @@ const NodeCreateSchema = z.object({
     (value) => (value === "" || value === null ? undefined : value),
     DirectionNameSchema.optional(),
   ),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 /**

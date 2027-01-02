@@ -82,7 +82,7 @@ const byRelation = (a: Parameters<typeof relationKey>[0], b: Parameters<typeof r
  */
 function normalize(mapping: RepositoryMapping): { mapping: RepositoryMapping; failures: string[] } {
   const failures: string[] = [];
-  const parse = <T>(file: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>, rows: readonly T[], id: (row: T) => string): T[] =>
+  const parse = <T>(file: string, schema: z.ZodType<T, unknown>, rows: readonly T[], id: (row: T) => string): T[] =>
     rows.map((row) => {
       const parsed = schema.safeParse(row);
       if (parsed.success) return parsed.data;

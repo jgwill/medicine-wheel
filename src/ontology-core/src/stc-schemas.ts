@@ -99,7 +99,7 @@ export const MmotEvaluationSchema = z.object({
 }).passthrough();
 
 const GithubMetadataSchema = z.object({ issue: GithubIssueRecordSchema.optional() }).passthrough();
-const WheelExtensionSchema = z.record(z.unknown());
+const WheelExtensionSchema = z.record(z.string(), z.unknown());
 
 export const ChartMetadataSchema = z.object({
   chartId: z.string().min(1),
@@ -152,7 +152,7 @@ export const EntityRecordSchema = z.object({
   name: z.string().min(1),
   entityType: z.string().min(1),
   observations: z.array(z.string()).optional(),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 }).passthrough();
 
 export const RelationRecordSchema = z.object({
@@ -160,7 +160,7 @@ export const RelationRecordSchema = z.object({
   from: z.string().min(1),
   to: z.string().min(1),
   relationType: z.string().min(1),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 }).passthrough();
 
 /** The older top-level `type:"narrative_beat"` dialect. */

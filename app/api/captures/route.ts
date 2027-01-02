@@ -124,13 +124,13 @@ const CaptureRegisterSchema = z
     // Derived from filename (+ episode_path) via captureRecordId when absent.
     id: z.string().trim().min(1).optional(),
     filename: z
-      .string({ required_error: "filename is required" })
+      .string({ error: (issue) => (issue.input === undefined ? "filename is required" : undefined) })
       .trim()
       .min(1, "cannot be empty"),
     kind: z.enum(CAPTURE_KINDS),
     origin: z.enum(CAPTURE_ORIGINS),
     // Where the bytes live — the registry stores this pointer, never bytes.
-    uri: z.string({ required_error: "uri is required" }).trim().min(1, "cannot be empty"),
+    uri: z.string({ error: (issue) => (issue.input === undefined ? "uri is required" : undefined) }).trim().min(1, "cannot be empty"),
     // Capture provenance — observed, not demanded. All optional.
     device: z.string().optional(),
     started_at: z.string().optional(),

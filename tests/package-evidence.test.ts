@@ -56,7 +56,7 @@ describe('operator package evidence', () => {
     const rows = [published, installed, installed, { ...installed, host: undefined }].map((row) => JSON.stringify(row));
     const parsed = parsePackageEvidence(rows.join('\n'), 'evidence.jsonl');
     expect(parsed.rows).toEqual([published, installed]);
-    expect(parsed.issues).toEqual([{ severity: 'error', file: 'evidence.jsonl', line: 4, message: 'host: Required' }]);
+    expect(parsed.issues).toEqual([{ severity: 'error', file: 'evidence.jsonl', line: 4, message: 'host: Invalid input: expected string, received undefined' }]);
   });
 
   it('reports a missing file without inventing observations', async () => {
